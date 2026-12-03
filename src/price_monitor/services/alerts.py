@@ -206,6 +206,9 @@ class AlertManager:
         }
         self.freshness_rules = [rule for rule in stored_rules if rule.get("direction") == "stale"]
         self.now = now or (lambda: datetime.now(timezone.utc))
+        # Active alerts still awaiting delivery, by key. Evaluations report only
+        # state changes; these are added at dispatch time.
+        self._undelivered: dict[str, AlertEvent] = {}
 
     @staticmethod
     def _thresholds_from_rules(rules: list[dict[str, Any]]) -> dict[str, dict[str, dict[str, Any]]]:
@@ -267,7 +270,6 @@ class AlertManager:
             age_minutes = max(0.0, (now - anchor).total_seconds() / 60)
             stale = age_minutes >= threshold
             key = f"live_stale:{product}:{threshold:g}"
-            previous = self.database.get_alert_state(key)
 
             def make_event(status: str) -> AlertEvent:
                 label = PRODUCTS[product]["label"]
@@ -289,10 +291,6 @@ class AlertManager:
             event = self._transition(key, stale, age_minutes, occurred_at, make_event)
             if event:
                 events.append(event)
-            elif stale and previous and previous.get("active") and not previous.get("last_notified_at"):
-                # A missing SMTP setup or temporary delivery error must not
-                # permanently lose the first stale notification.
-                events.append(make_event("triggered"))
         if dispatch:
             self._dispatch(events)
         return events
@@ -485,25 +483,38 @@ class AlertManager:
             last_status=transition_status if active != was_active else None,
             clear_notified=active and active != was_active,
         )
-        if active == was_active:
-            return None
-        return event_factory("triggered" if active else "recovered")
+        if active != was_active:
+            return event_factory(transition_status)
+        # A missing channel setup or temporary delivery error must not
+        # permanently lose the first notification of an active condition.
+        if active and not previous.get("last_notified_at"):
+            self._undelivered[key] = event_factory("triggered")
+        return None
 
     def _dispatch(self, events: list[AlertEvent]) -> None:
+        pending = {**self._undelivered, **{event.key: event for event in events}}
+        self._undelivered = {}
         dispatchable = [
-            event for event in events
+            event for event in pending.values()
             if event.channel != "none" and (event.status == "triggered" or ALERT_NOTIFY_RECOVERY)
         ]
-        if not dispatchable:
-            return
+        # Acknowledge each channel separately: a working webhook must not mark
+        # an alert whose email-only delivery failed as notified.
+        batches: dict[str | None, list[AlertEvent]] = {}
+        for event in dispatchable:
+            batches.setdefault(event.channel, []).append(event)
+        for batch in batches.values():
+            self._deliver(batch)
+
+    def _deliver(self, batch: list[AlertEvent]) -> None:
         try:
-            delivered = self.notifier.send(dispatchable)
+            delivered = self.notifier.send(batch)
         except Exception as exc:
             delivered = False
             logger.exception("Alert notification failed", extra={"event": "alert_notification_failed", "error": str(exc)})
         if delivered:
             notified_at = self.now().astimezone(timezone.utc).replace(microsecond=0).isoformat()
-            for event in dispatchable:
+            for event in batch:
                 state = self.database.get_alert_state(event.key)
                 self.database.set_alert_state(
                     event.key,

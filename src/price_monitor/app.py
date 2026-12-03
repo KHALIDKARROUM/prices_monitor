@@ -47,6 +47,12 @@ from .quote_store import MAX_DOCUMENT_BYTES, DOCUMENT_FORMATS
 
 
 ROOT = Path(__file__).resolve().parent
+INTERNAL_ERROR = "Internal error. Try again later."
+METRIC_METHODS = frozenset({"GET", "HEAD", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"})
+METRIC_PAGES = frozenset({"/", "/index.html", "/docs", "/openapi.json", "/healthz", "/readyz"})
+METRIC_ROUTES = tuple(
+    (re.compile("[0-9]+".join(map(re.escape, re.split(r"\{\w+\}", route)))), route) for route in OPENAPI_SPEC["paths"]
+)
 database = create_database()
 scheduler = CollectionScheduler(database)
 connectivity = ConnectivityMonitor()
@@ -54,6 +60,15 @@ connectivity = ConnectivityMonitor()
 
 def run_collection(database):
     return CollectionCoordinator(database).collect_now()
+
+
+def metric_path(path: str) -> str:
+    """Map a request path to a fixed label so clients cannot create metric series."""
+    if path in METRIC_PAGES:
+        return path
+    if path.startswith("/static/"):
+        return "/static/{file}"
+    return next((route for pattern, route in METRIC_ROUTES if pattern.fullmatch(path)), "other")
 
 
 class QuotePayloadTooLarge(ValueError):
@@ -191,7 +206,7 @@ class Handler(WSGIRequest):
             route()
         except Exception:
             logger.exception("Request failed", extra={"event": "http_handler_error"})
-            self.send_json({"error": "Internal error. Try again later."}, 500)
+            self.send_json({"error": INTERNAL_ERROR}, 500)
         finally:
             duration = time.perf_counter() - started
             method = getattr(self, "command", "UNKNOWN")
@@ -199,7 +214,7 @@ class Handler(WSGIRequest):
             status = int(getattr(self, "_response_status", 500))
             metrics.increment(
                 "price_monitor_http_requests_total",
-                labels={"method": method, "path": path, "status": status},
+                labels={"method": method if method in METRIC_METHODS else "OTHER", "path": metric_path(path), "status": status},
             )
             metrics.observe_duration("price_monitor_http_request_duration_seconds", duration)
             # Page refreshes and polling stay quiet; metrics still record every
@@ -646,8 +661,8 @@ class Handler(WSGIRequest):
         except ValueError as exc:
             return self.send_json({"error": str(exc)}, 400)
         except Exception as exc:
-            logger.exception("GET request failed", extra={"event": "http_handler_error", "path": parsed.path})
-            return self.send_json({"error": str(exc)}, 500)
+            logger.exception("GET request failed", extra={"event": "http_handler_error", "path": parsed.path, "request_id": self.request_id})
+            return self.send_json({"error": INTERNAL_ERROR}, 500)
 
     def do_POST(self) -> None:
         parsed = urlparse(self.path)
@@ -707,8 +722,8 @@ class Handler(WSGIRequest):
         except ValueError as exc:
             return self.send_json({"error": str(exc)}, 400)
         except Exception as exc:
-            logger.exception("POST request failed", extra={"event": "http_handler_error", "path": parsed.path})
-            return self.send_json({"error": str(exc)}, 500)
+            logger.exception("POST request failed", extra={"event": "http_handler_error", "path": parsed.path, "request_id": self.request_id})
+            return self.send_json({"error": INTERNAL_ERROR}, 500)
 
     def do_PUT(self) -> None:
         parsed = urlparse(self.path)
@@ -742,8 +757,8 @@ class Handler(WSGIRequest):
         except ValueError as exc:
             return self.send_json({"error": str(exc)}, 400)
         except Exception as exc:
-            logger.exception("PUT request failed", extra={"event": "http_handler_error", "path": parsed.path})
-            return self.send_json({"error": str(exc)}, 500)
+            logger.exception("PUT request failed", extra={"event": "http_handler_error", "path": parsed.path, "request_id": self.request_id})
+            return self.send_json({"error": INTERNAL_ERROR}, 500)
 
     def do_DELETE(self) -> None:
         parsed = urlparse(self.path)
@@ -777,8 +792,8 @@ class Handler(WSGIRequest):
         except ValueError as exc:
             return self.send_json({"error": str(exc)}, 400)
         except Exception as exc:
-            logger.exception("DELETE request failed", extra={"event": "http_handler_error", "path": parsed.path})
-            return self.send_json({"error": str(exc)}, 500)
+            logger.exception("DELETE request failed", extra={"event": "http_handler_error", "path": parsed.path, "request_id": self.request_id})
+            return self.send_json({"error": INTERNAL_ERROR}, 500)
 
     def serve_file(self, path: Path, content_type: str) -> None:
         if not path.exists():

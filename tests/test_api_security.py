@@ -467,3 +467,42 @@ def test_security_configuration_requires_key_for_production_or_public_bind(
             app_module.validate_security_configuration()
     else:
         app_module.validate_security_configuration()
+
+
+def test_server_errors_do_not_expose_internal_details(monkeypatch):
+    class BrokenDatabase(StubDatabase):
+        def history(self, **kwargs):
+            raise RuntimeError("secret connection string")
+
+        def create_alert_rule(self, payload):
+            raise RuntimeError("secret connection string")
+
+    monkeypatch.setattr(app_module, "database", BrokenDatabase())
+    server = WSGIServer(("127.0.0.1", 0), app_module.Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        for method, path, body in (("GET", "/api/history", None), ("POST", "/api/alerts", "{}")):
+            connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+            connection.request(method, path, body=body, headers={"Content-Type": "application/json"})
+            response = connection.getresponse()
+            assert response.status == 500
+            assert json.loads(response.read()) == {"error": app_module.INTERNAL_ERROR}
+            connection.close()
+    finally:
+        server.shutdown()
+        thread.join(5)
+
+
+@pytest.mark.parametrize("path,label", [
+    ("/", "/"),
+    ("/api/history", "/api/history"),
+    ("/api/quotes/42", "/api/quotes/{id}"),
+    ("/api/quotes/42/documents/7", "/api/quotes/{id}/documents/{document_id}"),
+    ("/api/quotes/compare", "/api/quotes/compare"),
+    ("/static/anything-at-all", "/static/{file}"),
+    ("/random/path", "other"),
+    ("/api/quotes/not-a-number", "other"),
+])
+def test_metric_labels_come_from_a_fixed_set_of_routes(path, label):
+    assert app_module.metric_path(path) == label

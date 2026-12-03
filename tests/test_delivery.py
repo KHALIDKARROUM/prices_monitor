@@ -20,3 +20,16 @@ def test_every_chart_has_a_named_accessible_text_summary():
         assert description
         for identifier in description[1].split():
             assert f'id="{identifier}"' in template
+
+
+def test_compose_passes_every_documented_optional_setting_to_the_application():
+    compose = (ROOT / 'docker-compose.yml').read_text(encoding='utf-8')
+    app_service = compose.split('\n  mysql:\n')[0]
+    passed = set(re.findall(r'^      ([A-Z][A-Z0-9_]+):', app_service, re.MULTILINE))
+    example = (ROOT / '.env.example').read_text(encoding='utf-8')
+    documented = set(re.findall(r'^(?:# )?([A-Z][A-Z0-9_]+)=', example, re.MULTILINE))
+    # Local-only choices, or paths and credentials the compose file fixes itself.
+    local_only = {'PRICE_MONITOR_API_KEY', 'PRICE_MONITOR_DEMO', 'PRICE_MONITOR_RATE_LIMIT_ENABLED',
+                  'PRICE_MONITOR_DATA', 'PRICE_MONITOR_DB', 'PRICE_MONITOR_BITUMEN_DATA', 'MYSQL_CHARSET'}
+
+    assert documented - local_only <= passed, sorted(documented - local_only - passed)

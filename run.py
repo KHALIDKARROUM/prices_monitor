@@ -20,6 +20,12 @@ def venv_python() -> Path:
         raise RuntimeError("Python 3.11 or a newer version is required.")
     executable = VENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     if executable.exists():
+        if subprocess.run([str(executable), "-c", ""], check=False, capture_output=True).returncode:
+            raise RuntimeError(
+                f"The Python environment in {VENV} cannot run on this system (for example, it was "
+                "created under WSL or by a Python that has been removed). Delete or rename that folder, "
+                "then start again."
+            )
         return executable
     print("Creating the local Python environment...")
     subprocess.run([sys.executable, "-m", "venv", str(VENV)], check=True)

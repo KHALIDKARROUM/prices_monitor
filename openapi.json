@@ -794,6 +794,143 @@
           }
         }
       },
+      "ObservationCorrection": {
+        "type": "object",
+        "properties": {
+          "price": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "source_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "source": {
+            "type": "string",
+            "maxLength": 150
+          },
+          "supplier": {
+            "type": "string",
+            "maxLength": 150
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 500
+          }
+        }
+      },
+      "ProcurementCorrection": {
+        "type": "object",
+        "properties": {
+          "product": {
+            "type": "string",
+            "enum": [
+              "gasoil",
+              "brent",
+              "bitume"
+            ]
+          },
+          "supplier": {
+            "type": "string",
+            "maxLength": 150
+          },
+          "quantity": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "unit": {
+            "type": "string",
+            "example": "tonne"
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$",
+            "example": "EUR"
+          },
+          "unit_price": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "exchange_rate": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "USD per unit of currency"
+          },
+          "transport_cost": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Transport: total amount excluding unit price, in the quote currency."
+          },
+          "budget_amount": {
+            "type": "number",
+            "minimum": 0
+          },
+          "purchase_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "insurance_cost": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Insurance: total amount excluding unit price, in the quote currency."
+          },
+          "inspection_cost": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Inspection: total amount excluding unit price, in the quote currency."
+          },
+          "duties_cost": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Customs duties: total amount excluding unit price, in the quote currency."
+          },
+          "taxes_cost": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Taxes: total amount excluding unit price, in the quote currency."
+          },
+          "storage_cost": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Storage: total amount excluding unit price, in the quote currency."
+          },
+          "heating_cost": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Heating: total amount excluding unit price, in the quote currency."
+          },
+          "finance_cost": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Financing costs: total amount excluding unit price, in the quote currency."
+          },
+          "other_costs": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "object",
+              "required": [
+                "label",
+                "amount"
+              ],
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                "amount": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              }
+            }
+          }
+        }
+      },
       "LoginInput": {
         "type": "object",
         "required": [
@@ -3025,6 +3162,244 @@
               "type": "string"
             },
             "description": "Required for a cookie session; obtained from /api/auth/session. Not required with a personal token."
+          }
+        ]
+      }
+    },
+    "/api/observations/{id}": {
+      "description": "Manually entered bitumen prices only. Collected market data cannot change. Captured vintages are kept.",
+      "put": {
+        "tags": [
+          "market"
+        ],
+        "summary": "Correct a manually entered price",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Required for a cookie session; obtained from /api/auth/session. Not required with a personal token."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Correct a manually entered price"
+          },
+          "400": {
+            "description": "Invalid fields, or a record that cannot change"
+          },
+          "404": {
+            "description": "Record not found"
+          },
+          "401": {
+            "description": "Authentication required or invalid credentials"
+          },
+          "403": {
+            "description": "Invalid origin, HTTPS, CSRF, or insufficient permission"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ObservationCorrection"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "CookieSession": []
+          },
+          {
+            "BearerAuth": []
+          },
+          {
+            "ApiKeyHeader": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "market"
+        ],
+        "summary": "Delete a manually entered price",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Required for a cookie session; obtained from /api/auth/session. Not required with a personal token."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Delete a manually entered price"
+          },
+          "400": {
+            "description": "Invalid fields, or a record that cannot change"
+          },
+          "404": {
+            "description": "Record not found"
+          },
+          "401": {
+            "description": "Authentication required or invalid credentials"
+          },
+          "403": {
+            "description": "Invalid origin, HTTPS, CSRF, or insufficient permission"
+          }
+        },
+        "security": [
+          {
+            "CookieSession": []
+          },
+          {
+            "BearerAuth": []
+          },
+          {
+            "ApiKeyHeader": []
+          }
+        ]
+      }
+    },
+    "/api/procurements/{id}": {
+      "description": "Fields that are not sent keep their saved values. A budget prepared from a quote only accepts purchase_date, budget_amount, and notes.",
+      "put": {
+        "tags": [
+          "market"
+        ],
+        "summary": "Correct a saved budget",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Required for a cookie session; obtained from /api/auth/session. Not required with a personal token."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Correct a saved budget"
+          },
+          "400": {
+            "description": "Invalid fields, or a record that cannot change"
+          },
+          "404": {
+            "description": "Record not found"
+          },
+          "401": {
+            "description": "Authentication required or invalid credentials"
+          },
+          "403": {
+            "description": "Invalid origin, HTTPS, CSRF, or insufficient permission"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProcurementCorrection"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "CookieSession": []
+          },
+          {
+            "BearerAuth": []
+          },
+          {
+            "ApiKeyHeader": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "market"
+        ],
+        "summary": "Delete a saved budget",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Required for a cookie session; obtained from /api/auth/session. Not required with a personal token."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Delete a saved budget"
+          },
+          "400": {
+            "description": "Invalid fields, or a record that cannot change"
+          },
+          "404": {
+            "description": "Record not found"
+          },
+          "401": {
+            "description": "Authentication required or invalid credentials"
+          },
+          "403": {
+            "description": "Invalid origin, HTTPS, CSRF, or insufficient permission"
+          }
+        },
+        "security": [
+          {
+            "CookieSession": []
+          },
+          {
+            "BearerAuth": []
+          },
+          {
+            "ApiKeyHeader": []
           }
         ]
       }

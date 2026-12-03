@@ -278,6 +278,33 @@ OPENAPI_SPEC["components"]["schemas"]["ProcurementInput"]["required"] = []
 OPENAPI_SPEC["components"]["schemas"]["ProcurementInput"]["anyOf"] = [
     {"required": ["quote_id", "quote_version"]}, {"required": ["product", "supplier", "quantity", "unit_price", "currency", "exchange_rate"]}]
 
+# Corrections to records people entered themselves.
+OPENAPI_SPEC["components"]["schemas"]["ObservationCorrection"] = {"type": "object", "properties": {
+    key: OPENAPI_SPEC["components"]["schemas"]["ObservationInput"]["properties"][key]
+    for key in ("price", "source_date", "source", "supplier", "notes")}}
+OPENAPI_SPEC["components"]["schemas"]["ProcurementCorrection"] = {"type": "object",
+    "properties": {key: value for key, value in OPENAPI_SPEC["components"]["schemas"]["ProcurementInput"]["properties"].items()
+                   if key not in {"quote_id", "quote_version"}}}
+
+def record_operation(summary, schema=None):
+    operation = {"tags": ["market"], "summary": summary, "parameters": [quote_id_parameter], "responses": {
+        "200": {"description": summary}, "400": {"description": "Invalid fields, or a record that cannot change"},
+        "404": {"description": "Record not found"}}}
+    if schema:
+        operation["requestBody"] = {"required": True, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/" + schema}}}}
+    return operation
+
+OPENAPI_SPEC["paths"].update({
+    "/api/observations/{id}": {
+        "description": "Manually entered bitumen prices only. Collected market data cannot change. Captured vintages are kept.",
+        "put": record_operation("Correct a manually entered price", "ObservationCorrection"),
+        "delete": record_operation("Delete a manually entered price")},
+    "/api/procurements/{id}": {
+        "description": "Fields that are not sent keep their saved values. A budget prepared from a quote only accepts purchase_date, budget_amount, and notes.",
+        "put": record_operation("Correct a saved budget", "ProcurementCorrection"),
+        "delete": record_operation("Delete a saved budget")},
+})
+
 # Account access applies equally to reads, exports and mutations.
 OPENAPI_SPEC["tags"].append({"name": "accounts", "description": "Accounts, sessions, personal tokens, and audit"})
 OPENAPI_SPEC["info"]["description"] += " In team mode, business data, history, and exports are private. Viewer: read/export; editor: write/collect; administrator: accounts/audit/metrics. Local personal development allows loopback access without an account."

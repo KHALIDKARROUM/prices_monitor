@@ -22,6 +22,7 @@ from .config import (
 )
 from .bitumen import INDEX_CODE, INDEX_LABEL, INDEX_UNIT, benchmark_payload
 from .quote_store import QuoteStoreMixin, json_text
+from .record_store import RecordStoreMixin
 from .collection_store import CollectionStoreMixin
 from .access_store import AccessStoreMixin, borrowed_connection
 from .forecast_store import ForecastStoreMixin
@@ -307,6 +308,8 @@ class DatabaseBackend(Protocol):
     """Persistence contract shared by the SQLite and MySQL implementations."""
 
     def insert_observation(self, payload: dict[str, Any]) -> dict[str, Any]: ...
+    def update_observation(self, observation_id: int, payload: dict[str, Any]) -> dict[str, Any]: ...
+    def delete_observation(self, observation_id: int) -> None: ...
 
     def log_collection(self, status: str, rows: int, message: str, started_at: str, finished_at: str) -> None: ...
 
@@ -367,6 +370,8 @@ class DatabaseBackend(Protocol):
     def create_procurement(self, payload: dict[str, Any]) -> dict[str, Any]: ...
 
     def procurements(self, limit: int = 100) -> list[dict[str, Any]]: ...
+    def update_procurement(self, purchase_id: int, payload: dict[str, Any]) -> dict[str, Any]: ...
+    def delete_procurement(self, purchase_id: int) -> None: ...
 
     def quotes(self, *, page: int = 1, page_size: int = 20, product: str | None = None, supplier: str = "") -> dict: ...
     def quote(self, quote_id: int) -> dict: ...
@@ -503,7 +508,7 @@ def run_sqlite_migrations(connection: sqlite3.Connection, migrations_dir: Path =
     return newly_applied
 
 
-class SQLiteDatabase(VintageStoreMixin, ModelLifecycleStoreMixin, ForecastStoreMixin, QuoteStoreMixin, CollectionStoreMixin, AccessStoreMixin):
+class SQLiteDatabase(RecordStoreMixin, VintageStoreMixin, ModelLifecycleStoreMixin, ForecastStoreMixin, QuoteStoreMixin, CollectionStoreMixin, AccessStoreMixin):
     """SQLite persistence backend used locally and by default."""
 
     _lock = threading.RLock()
@@ -1040,6 +1045,33 @@ class SQLiteDatabase(VintageStoreMixin, ModelLifecycleStoreMixin, ForecastStoreM
                 raise QuoteConflict("This quote has changed. Reload it before preparing the budget.")
             payload = {**payload, **{key: linked_quote[key] for key in
                        ("product", "supplier", "quantity", "unit", "currency", "unit_price", "exchange_rate", *COST_FIELDS, "other_costs")}}
+        fields = self._procurement_fields(payload)
+        if linked_quote and (linked_quote["status"] != "active"
+                             or not linked_quote["quote_date"] <= fields["purchase_date"] <= linked_quote["valid_until"]):
+            raise ValueError("The quote must be active and valid on the planned purchase date.")
+
+        market_price_usd = self._market_price_usd(fields["product"])
+        with self._lock, self.connect() as conn:
+            if linked_quote:
+                current = conn.execute("SELECT version FROM supplier_quotes WHERE id=?", (linked_quote["id"],)).fetchone()
+                if current is None or dict(current)["version"] != linked_quote["version"]:
+                    raise QuoteConflict("This quote has changed. Reload it before preparing the budget.")
+            fields.update(self._price_impact(fields, market_price_usd))
+            fields.update({
+                "created_at": self._datetime_value(datetime.now(timezone.utc).replace(microsecond=0).isoformat()),
+                "quote_id": linked_quote["id"] if linked_quote else None,
+                "quote_version": linked_quote["version"] if linked_quote else None,
+                "quote_snapshot_json": json_text(linked_quote) if linked_quote else None,
+            })
+            cur = conn.execute(
+                f"INSERT INTO procurement_purchases({','.join(fields)}) VALUES({','.join('?' for _ in fields)})",
+                tuple(fields.values()),
+            )
+            record = conn.execute("SELECT * FROM procurement_purchases WHERE id=?", (cur.lastrowid,)).fetchone()
+            return self._procurement_record(record)
+
+    def _procurement_fields(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Validate a budget and return the columns it determines."""
         product = str(payload.get("product", "")).lower().strip()
         if product not in PRODUCTS:
             raise ValueError("Unknown product. Use gasoil, brent, or bitume.")
@@ -1099,51 +1131,37 @@ class SQLiteDatabase(VintageStoreMixin, ModelLifecycleStoreMixin, ForecastStoreM
             if payload.get("purchase_date") is None
             else payload.get("purchase_date")
         )
-        notes = str(payload.get("notes") or "")[:500]
-        if linked_quote and (linked_quote["status"] != "active" or not linked_quote["quote_date"] <= purchase_date <= linked_quote["valid_until"]):
-            raise ValueError("The quote must be active and valid on the planned purchase date.")
         total_cost = costs["total_cost"]
-        total_cost_usd = costs["total_cost_usd"]
         budget_variance = round(total_cost - budget_amount, 6) if budget_amount is not None else None
-        budget_variance_usd = round(budget_variance * exchange_rate, 6) if budget_variance is not None else None
+        return {
+            "product": product, "supplier": supplier, "quantity": quantity, "unit": unit, "currency": currency,
+            "unit_price": unit_price, "exchange_rate": exchange_rate, "transport_cost": transport_cost,
+            "budget_amount": budget_amount, "purchase_date": purchase_date, "total_cost": total_cost,
+            "total_cost_usd": costs["total_cost_usd"], "budget_variance": budget_variance,
+            "budget_variance_usd": round(budget_variance * exchange_rate, 6) if budget_variance is not None else None,
+            "notes": str(payload.get("notes") or "")[:500],
+            **{key: costs[key] for key in EXTRA_COST_FIELDS},
+            "other_costs_json": json_text(costs["other_costs"]),
+        }
 
-        market_row = next((row for row in self.latest_by_instrument() if row["instrument"] == DEFAULT_INSTRUMENTS[product]), None)
-        with self._lock, self.connect() as conn:
-            if linked_quote:
-                current = conn.execute("SELECT version FROM supplier_quotes WHERE id=?", (linked_quote["id"],)).fetchone()
-                if current is None or dict(current)["version"] != linked_quote["version"]:
-                    raise QuoteConflict("This quote has changed. Reload it before preparing the budget.")
-            market_price_usd = float(market_row["price"]) if market_row else None
-            unit_price_usd = unit_price * exchange_rate
-            price_impact_unit_usd = (
-                round(unit_price_usd - market_price_usd, 6) if market_price_usd is not None else None
-            )
-            price_impact_total_usd = (
-                round(price_impact_unit_usd * quantity, 6)
-                if price_impact_unit_usd is not None
-                else None
-            )
-            price_impact_pct = (
-                round((price_impact_unit_usd / market_price_usd) * 100, 4)
-                if price_impact_unit_usd is not None and market_price_usd
-                else None
-            )
-            created_at = self._datetime_value(datetime.now(timezone.utc).replace(microsecond=0).isoformat())
-            columns = ("product", "supplier", "quantity", "unit", "currency", "unit_price", "exchange_rate",
-                       "transport_cost", "budget_amount", "purchase_date", "total_cost", "total_cost_usd",
-                       "budget_variance", "budget_variance_usd", "market_price_usd", "price_impact_unit_usd",
-                       "price_impact_total_usd", "price_impact_pct", "notes", "created_at",
-                       *EXTRA_COST_FIELDS, "other_costs_json", "quote_id", "quote_version", "quote_snapshot_json")
-            values = (product, supplier, quantity, unit, currency, unit_price, exchange_rate,
-                      transport_cost, budget_amount, purchase_date, total_cost, total_cost_usd,
-                      budget_variance, budget_variance_usd, market_price_usd, price_impact_unit_usd,
-                      price_impact_total_usd, price_impact_pct, notes, created_at,
-                      *[costs[key] for key in EXTRA_COST_FIELDS], json_text(costs["other_costs"]),
-                      linked_quote["id"] if linked_quote else None, linked_quote["version"] if linked_quote else None,
-                      json_text(linked_quote) if linked_quote else None)
-            cur = conn.execute(f"INSERT INTO procurement_purchases({','.join(columns)}) VALUES({','.join('?' for _ in columns)})", values)
-            record = conn.execute("SELECT * FROM procurement_purchases WHERE id=?", (cur.lastrowid,)).fetchone()
-            return self._procurement_record(record)
+    def _market_price_usd(self, product: str) -> float | None:
+        row = next((row for row in self.latest_by_instrument() if row["instrument"] == DEFAULT_INSTRUMENTS[product]), None)
+        return float(row["price"]) if row else None
+
+    @staticmethod
+    def _price_impact(fields: dict[str, Any], market_price_usd: float | None) -> dict[str, Any]:
+        unit_impact = (
+            round(fields["unit_price"] * fields["exchange_rate"] - market_price_usd, 6)
+            if market_price_usd is not None else None
+        )
+        return {
+            "market_price_usd": market_price_usd,
+            "price_impact_unit_usd": unit_impact,
+            "price_impact_total_usd": round(unit_impact * fields["quantity"], 6) if unit_impact is not None else None,
+            "price_impact_pct": (
+                round(unit_impact / market_price_usd * 100, 4) if unit_impact is not None and market_price_usd else None
+            ),
+        }
 
     @staticmethod
     def _procurement_record(record) -> dict:

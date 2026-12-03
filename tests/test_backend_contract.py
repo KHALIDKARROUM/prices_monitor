@@ -213,3 +213,21 @@ def test_durable_quotas_and_failure_backoff_survive_a_second_connection(contract
     contract_db.finish_collection('alpha_vantage', lease, now=now, next_due=now+60, failures=1, status='error')
     assert restarted.claim_collection('alpha_vantage', now+59, force=True) is None
     assert restarted.claim_collection('alpha_vantage', now+60, force=True)
+
+
+def test_manual_records_can_be_corrected_and_deleted(contract_db):
+    first, typo = (contract_db.insert_observation({'product': 'bitume', 'price': value, 'source': 'Contract manual',
+        'source_date': day, 'collected_at': day + 'T10:00:00+00:00'}) for value, day in ((500, '2026-09-01'), (5100, '2026-09-02')))
+    corrected = contract_db.update_observation(typo['id'], {'price': 510})
+    assert (float(corrected['price']), float(corrected['variation'])) == (510, 10)
+    contract_db.delete_observation(first['id'])
+    remaining = contract_db.history(product='bitume', data_kind='quote')['items']
+    assert [(float(row['price']), row['variation']) for row in remaining] == [(510, None)]
+
+    saved = contract_db.create_procurement({'product': 'bitume', 'supplier': 'Contract manual', 'quantity': 10,
+        'currency': 'USD', 'unit_price': 500, 'budget_amount': 5000, 'purchase_date': '2026-10-01',
+        'other_costs': [{'label': 'Port', 'amount': 50}]})
+    changed = contract_db.update_procurement(saved['id'], {'quantity': 20})
+    assert (float(changed['total_cost']), float(changed['budget_variance'])) == (10050, 5050)
+    contract_db.delete_procurement(saved['id'])
+    assert contract_db.procurements() == []

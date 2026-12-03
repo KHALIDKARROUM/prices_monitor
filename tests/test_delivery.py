@@ -33,3 +33,12 @@ def test_compose_passes_every_documented_optional_setting_to_the_application():
                   'PRICE_MONITOR_DATA', 'PRICE_MONITOR_DB', 'PRICE_MONITOR_BITUMEN_DATA', 'MYSQL_CHARSET'}
 
     assert documented - local_only <= passed, sorted(documented - local_only - passed)
+
+
+def test_budget_inputs_accept_ordinary_amounts():
+    # A step counts from min: min=0.000001 with step=0.001 rejects a quantity of 1000.
+    template = (ROOT / 'src/price_monitor/templates/index.html').read_text(encoding='utf-8')
+    form = template.split('<form id="procurement-form"')[1].split('</form>')[0]
+    for name in ('quantity', 'unit_price', 'transport_cost', 'budget_amount'):
+        attributes = re.search(rf'<input[^>]*name="{name}"[^>]*>', form)[0]
+        assert 'step="any"' in attributes, attributes

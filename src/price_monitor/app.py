@@ -42,7 +42,7 @@ from .services.alerts import AlertManager
 from .services.procurement import build_procurement_guide
 from .services.scheduler import CollectionScheduler, CollectionCoordinator
 from .services.connectivity import ConnectivityMonitor
-from .quotes import INCOTERMS, DOCUMENT_TYPES, PACKAGING, COST_FIELDS, QuoteConflict, QuoteNotFound
+from .quotes import INCOTERMS, DOCUMENT_TYPES, PACKAGING, COST_FIELDS, QuoteConflict, RecordNotFound
 from .quote_store import MAX_DOCUMENT_BYTES, DOCUMENT_FORMATS
 
 
@@ -69,6 +69,11 @@ def metric_path(path: str) -> str:
     if path.startswith("/static/"):
         return "/static/{file}"
     return next((route for pattern, route in METRIC_ROUTES if pattern.fullmatch(path)), "other")
+
+
+RECORD_ROUTE = re.compile(r"/api/(observations|procurements)/([1-9]\d*)")
+# Collection name in the URL: audit resource, and the database method suffix.
+RECORD_KINDS = {"observations": ("observation", "observation"), "procurements": ("budget", "procurement")}
 
 
 class QuotePayloadTooLarge(ValueError):
@@ -654,7 +659,7 @@ class Handler(WSGIRequest):
                 self._audit("export.prepared", "history", details={"format": "xlsx"})
                 return self.send_data(body, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", headers={"Content-Disposition": "attachment; filename=price-observations.xlsx"})
             return self.send_json({"error": "Route introuvable"}, 404)
-        except QuoteNotFound as exc:
+        except RecordNotFound as exc:
             return self.send_json({"error": str(exc)}, 404)
         except QuoteConflict as exc:
             return self.send_json({"error": str(exc)}, 409)
@@ -715,7 +720,7 @@ class Handler(WSGIRequest):
             return self.send_json({"error": "Route introuvable"}, 404)
         except QuotePayloadTooLarge as exc:
             return self.send_json({"error": str(exc)}, 413)
-        except QuoteNotFound as exc:
+        except RecordNotFound as exc:
             return self.send_json({"error": str(exc)}, 404)
         except QuoteConflict as exc:
             return self.send_json({"error": str(exc)}, 409)
@@ -742,6 +747,16 @@ class Handler(WSGIRequest):
                 payload = self._trusted_payload(self._quote_payload())
                 quote = self._mutation("quote.corrected", "quote", lambda: database.update_quote(int(match[1]), payload), payload, match[1])
                 return self.send_json({"quote": quote})
+            record_match = RECORD_ROUTE.fullmatch(parsed.path)
+            if record_match:
+                if not self._protect_local_records():
+                    return
+                resource, method = RECORD_KINDS[record_match[1]]
+                payload = self._trusted_payload(self._json_payload())
+                update = getattr(database, f"update_{method}")
+                record = self._mutation(f"{resource}.corrected", resource,
+                                        lambda: update(int(record_match[2]), payload), payload, record_match[2])
+                return self.send_json({"status": "success", "record": record})
             if alert_rule_id(parsed.path) is None or not self._protect_local_alerts():
                 return self.send_json({"error": "Route introuvable"}, 404) if alert_rule_id(parsed.path) is None else None
             payload = self._json_payload()
@@ -750,7 +765,7 @@ class Handler(WSGIRequest):
             return self.send_json({"status": "success", "alert": record})
         except QuotePayloadTooLarge as exc:
             return self.send_json({"error": str(exc)}, 413)
-        except QuoteNotFound as exc:
+        except RecordNotFound as exc:
             return self.send_json({"error": str(exc)}, 404)
         except QuoteConflict as exc:
             return self.send_json({"error": str(exc)}, 409)
@@ -776,6 +791,14 @@ class Handler(WSGIRequest):
                 payload = self._trusted_payload(self._quote_payload())
                 quote = self._mutation("document.retired", "quote", lambda: database.remove_quote_document(int(match[1]), int(match[2]), payload), payload, match[1])
                 return self.send_json({"quote": quote})
+            record_match = RECORD_ROUTE.fullmatch(parsed.path)
+            if record_match:
+                if not self._protect_local_records():
+                    return
+                resource, method = RECORD_KINDS[record_match[1]]
+                delete = getattr(database, f"delete_{method}")
+                self._mutation(f"{resource}.deleted", resource, lambda: delete(int(record_match[2])), resource_id=record_match[2])
+                return self.send_json({"status": "success", "deleted": int(record_match[2])})
             rule_id = alert_rule_id(parsed.path)
             if rule_id is None:
                 return self.send_json({"error": "Route introuvable"}, 404)
@@ -785,7 +808,7 @@ class Handler(WSGIRequest):
             return self.send_json({"status": "success", "deleted": rule_id})
         except QuotePayloadTooLarge as exc:
             return self.send_json({"error": str(exc)}, 413)
-        except QuoteNotFound as exc:
+        except RecordNotFound as exc:
             return self.send_json({"error": str(exc)}, 404)
         except QuoteConflict as exc:
             return self.send_json({"error": str(exc)}, 409)

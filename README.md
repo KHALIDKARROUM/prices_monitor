@@ -11,6 +11,7 @@ Le projet fonctionne en local avec **Python 3.11+ et SQLite**, sans serveur de b
 - Comparaison des sources lorsque les instruments, dates, devises et unités correspondent.
 - Prévisions du Brent et du gasoil, projections mensuelles de l’indice bitume et suivi des performances.
 - Devis versionnés, pièces justificatives, estimation du coût rendu et suivi des budgets.
+- Correction et suppression des prix du bitume saisis à la main (depuis l’historique) et des budgets, avec trace dans le journal d’audit (qui, quoi, quand ; les anciennes valeurs n’y sont pas copiées).
 - Alertes de prix et de fraîcheur, notifications par email ou webhook, bilan périodique optionnel.
 - Exports CSV/Excel, API HTTP et comptes individuels avec rôles lecteur, éditeur et administrateur.
 - Workflow d’analyse reproductible avec notebook, rapports et séparation chronologique des données.

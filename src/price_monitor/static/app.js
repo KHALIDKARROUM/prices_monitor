@@ -21,6 +21,8 @@ const formatDate = (value, withTime = false) => value ? new Date(value).toLocale
 const formatNumber = (value, digits = 2) => Number(value).toLocaleString('en-US', { maximumFractionDigits: digits });
 const formatMoney = (value, currency = 'USD') => value == null ? '—' : `${formatNumber(value)} ${currency}`;
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>'"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' })[char]);
+const canEditRecords = () => globalThis.PriceMonitorAuth?.state.role !== 'viewer';
+const recordButtons = (kind, id) => canEditRecords() ? `<div class="record-actions">${['edit', 'delete'].map(action => `<button type="button" class="text-btn" data-record-${action}="${kind}" data-record-id="${Number(id)}">${action === 'edit' ? 'Edit' : 'Delete'}</button>`).join('')}</div>` : '';
 const API_KEY_STORAGE = 'priceMonitorApiKey';
 const DASHBOARD_REFRESH_MS = 60 * 1000;
 
@@ -405,7 +407,10 @@ function setProcurementHistoryMessage(message, error = false) {
   $('#procurement-history-retry').hidden = !error;
 }
 
+let procurementRows = [];
+
 function renderProcurements(rows) {
+  procurementRows = rows;
   if (!rows.length) {
     $('#procurement-table').innerHTML = '';
     setProcurementHistoryMessage('No purchases recorded. Budget estimates will appear here after calculation.');
@@ -419,8 +424,8 @@ function renderProcurements(rows) {
     const impactClass = row.price_impact_pct == null ? '' : row.price_impact_pct > 0 ? 'negative' : 'positive';
     const budgetPct = row.budget_amount > 0 ? ` (${formatPct(row.budget_variance / row.budget_amount * 100)})` : '';
     const detail = (row.cost_breakdown || []).filter(item => item.key !== 'merchandise' && item.amount > 0).map(item => `<div>${escapeHtml(item.label)} : ${formatMoney(item.amount, row.currency)}</div>`).join('');
-    return `<tr><td>${formatDate(row.purchase_date)}</td><td><div class="product-cell"><i style="background:${meta.color}"></i><strong>${meta.label}</strong></div></td><td>${escapeHtml(row.supplier)}${row.quote_id ? `<br><small>Quote #${row.quote_id} · v${row.quote_version}</small>` : ''}</td><td>${formatNumber(row.quantity, 2)} ${meta.purchaseUnit}</td><td class="price-cell">${formatMoney(row.total_cost, row.currency)}<br><span class="source-cell">${formatMoney(row.total_cost_usd, 'USD')}</span>${detail ? `<details><summary>View costs</summary>${detail}</details>` : ''}</td><td class="${varianceClass}">${row.budget_variance == null ? '—' : `${formatMoney(row.budget_variance, row.currency)}${budgetPct}`}</td><td class="${impactClass}">${row.price_impact_pct == null ? '—' : `${formatPct(row.price_impact_pct)}<br><span class="source-cell">${formatMoney(row.price_impact_total_usd, 'USD')}</span>`}</td></tr>`;
-  }).join('') : '<tr><td colspan="7" class="empty">No purchases recorded.</td></tr>';
+    return `<tr><td>${formatDate(row.purchase_date)}</td><td><div class="product-cell"><i style="background:${meta.color}"></i><strong>${meta.label}</strong></div></td><td>${escapeHtml(row.supplier)}${row.quote_id ? `<br><small>Quote #${row.quote_id} · v${row.quote_version}</small>` : ''}</td><td>${formatNumber(row.quantity, 2)} ${meta.purchaseUnit}</td><td class="price-cell">${formatMoney(row.total_cost, row.currency)}<br><span class="source-cell">${formatMoney(row.total_cost_usd, 'USD')}</span>${detail ? `<details><summary>View costs</summary>${detail}</details>` : ''}</td><td class="${varianceClass}">${row.budget_variance == null ? '—' : `${formatMoney(row.budget_variance, row.currency)}${budgetPct}`}</td><td class="${impactClass}">${row.price_impact_pct == null ? '—' : `${formatPct(row.price_impact_pct)}<br><span class="source-cell">${formatMoney(row.price_impact_total_usd, 'USD')}</span>`}</td><td>${recordButtons('budget', row.id)}</td></tr>`;
+  }).join('') : '<tr><td colspan="8" class="empty">No purchases recorded.</td></tr>';
 }
 
 async function loadProcurements() {
@@ -549,8 +554,11 @@ function updateHistoryExportLinks() {
   $('#history-xlsx').href = `/export.xlsx${query ? `?${query}` : ''}`;
 }
 
+let historyRows = [];
+
 function renderHistory(data) {
   const rows = data.items || [];
+  historyRows = rows;
   $('#history-count').textContent = `${data.total || 0} observation(s)`;
   historyPage = data.page || 1;
   historyPages = data.pages || 0;
@@ -560,8 +568,8 @@ function renderHistory(data) {
   $('#history-table').innerHTML = rows.length ? rows.map(row => {
     const meta = PRODUCT_META[row.product] || { label: row.product, color: '#a7bac2' };
     const pct = row.variation_pct; const cls = pct > 0 ? 'up' : pct < 0 ? 'down' : 'flat';
-    return `<tr><td>${formatDate(row.source_date)}</td><td><div class="product-cell"><i style="background:${meta.color}"></i><strong>${meta.label}${row.data_kind === 'index' ? ' · BLS index' : row.product === 'bitume' ? ' · quote' : ''}</strong></div></td><td class="price-cell">${formatPrice(row.price, row.unit)}</td><td>${escapeHtml(row.supplier || '—')}</td><td class="source-cell">${escapeHtml(displaySource(row.source))}</td><td>${formatDate(row.collected_at, true)}</td><td><span class="trend ${cls}">${formatPct(pct)}</span></td></tr>`;
-  }).join('') : '<tr><td colspan="7" class="empty">No observations match these filters.</td></tr>';
+    return `<tr><td>${formatDate(row.source_date)}</td><td><div class="product-cell"><i style="background:${meta.color}"></i><strong>${meta.label}${row.data_kind === 'index' ? ' · BLS index' : row.product === 'bitume' ? ' · quote' : ''}</strong></div></td><td class="price-cell">${formatPrice(row.price, row.unit)}</td><td>${escapeHtml(row.supplier || '—')}</td><td class="source-cell">${escapeHtml(displaySource(row.source))}</td><td>${formatDate(row.collected_at, true)}</td><td><span class="trend ${cls}">${formatPct(pct)}</span></td><td>${row.instrument === 'bitumen_quote' && row.data_kind === 'quote' ? recordButtons('price', row.id) : ''}</td></tr>`;
+  }).join('') : '<tr><td colspan="8" class="empty">No observations match these filters.</td></tr>';
   updateHistoryExportLinks();
 }
 
@@ -577,7 +585,7 @@ async function loadHistory(page = 1) {
     if (request === historyRequest) renderHistory(data);
   } catch (error) {
     if (request !== historyRequest) return;
-    $('#history-table').innerHTML = '<tr><td colspan="7" class="empty error-note">History temporarily unavailable.</td></tr>';
+    $('#history-table').innerHTML = '<tr><td colspan="8" class="empty error-note">History temporarily unavailable.</td></tr>';
     $('#history-count').textContent = 'Unavailable';
   }
 }
@@ -847,7 +855,7 @@ $('#collect-btn').addEventListener('click', async () => {
     loadLogs();
   }
 });
-$('#bitumen-form').addEventListener('submit', async (event) => { event.preventDefault(); const data = Object.fromEntries(new FormData(event.target)); data.product = 'bitume'; data.unit = 'USD/tonne'; try { const response = await protectedFetch('/api/observations', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }); const result = await response.json(); if (!response.ok) throw new Error(result.error || 'Could not save the observation.'); showToast('Bitumen observation saved.'); event.target.reset(); event.target.source_date.value = new Date().toISOString().slice(0, 10); loadDashboard(); loadHistory(historyPage); } catch (error) { showToast(error.message, true); } });
+$('#bitumen-form').addEventListener('submit', async (event) => { event.preventDefault(); const data = Object.fromEntries(new FormData(event.target)); data.product = 'bitume'; data.unit = 'USD/tonne'; try { const target = globalThis.PriceMonitorRecords?.target('price', data) || { url: '/api/observations', method: 'POST', data }; const response = await protectedFetch(target.url, { method: target.method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(target.data) }); const result = await response.json(); if (!response.ok) throw new Error(result.error || 'Could not save the observation.'); const corrected = target.method === 'PUT'; showToast(corrected ? 'Price corrected.' : 'Bitumen observation saved.'); if (corrected) { globalThis.PriceMonitorRecords.reset('price'); window.location.hash = '#archives'; } else { event.target.reset(); event.target.source_date.value = new Date().toISOString().slice(0, 10); } loadDashboard(); loadHistory(historyPage); } catch (error) { showToast(error.message, true); } });
 $('#procurement-product').addEventListener('change', updateProcurementUnits);
 $('#procurement-history-retry').addEventListener('click', loadProcurements);
 $('#buy-product').addEventListener('change', loadProcurementGuide);
@@ -867,11 +875,13 @@ $('#procurement-form').addEventListener('submit', async (event) => {
       if (typeof quoteOptions === 'undefined' || !quoteOptions) throw new Error('Full cost calculation unavailable. Restart the application after updating it, then try again.');
     }
     data.other_costs = readCostItems($('#procurement-other-costs'));
-    const response = await protectedFetch('/api/procurements', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+    const target = globalThis.PriceMonitorRecords?.target('budget', data) || { url: '/api/procurements', method: 'POST', data };
+    const response = await protectedFetch(target.url, { method: target.method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(target.data) });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || 'Could not evaluate this purchase.');
-    renderProcurementSummary(result.purchase);
-    showToast('Purchase impact calculated and saved.');
+    renderProcurementSummary(result.purchase || result.record);
+    showToast(target.method === 'PUT' ? 'Budget corrected.' : 'Purchase impact calculated and saved.');
+    if (target.method === 'PUT') globalThis.PriceMonitorRecords.reset('budget');
     event.target.reset();
     resetProcurementQuoteLink();
     setCostItems($('#procurement-other-costs'));

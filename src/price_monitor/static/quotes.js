@@ -211,6 +211,7 @@ function resetProcurementQuoteLink() {
 }
 
 function budgetFromQuote(quote) {
+  globalThis.PriceMonitorRecords?.reset('budget');
   const form = $('#procurement-form');
   form.reset();
   resetProcurementQuoteLink();

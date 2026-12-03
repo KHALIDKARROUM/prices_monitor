@@ -26,7 +26,7 @@ def check_source():
 def check_wheel(path):
     with zipfile.ZipFile(path) as wheel:
         files = set(wheel.namelist())
-        for name in ('chart.umd-4.4.3.js', 'chartjs-LICENSE.md', 'THIRD_PARTY.md', 'attention.js', 'auth.js', 'team.js'):
+        for name in ('chart.umd-4.4.3.js', 'chartjs-LICENSE.md', 'THIRD_PARTY.md', 'attention.js', 'auth.js', 'team.js', 'records.js'):
             assert 'price_monitor/static/' + name in files, f'Missing packaged asset: {name}'
         for backend in ('migrations', 'mysql_migrations'):
             assert f'price_monitor/{backend}/016_model_lifecycle.sql' in files

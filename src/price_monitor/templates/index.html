@@ -157,7 +157,7 @@
           <div class="history-filter-actions"><button class="primary-btn" type="submit">Filter</button><button class="text-btn history-reset" type="button" id="history-reset">Reset</button></div>
         </form>
         <div class="panel-heading history-toolbar"><div class="pagination" id="history-pagination"><button class="text-btn" type="button" id="history-prev">← Previous</button><span id="history-page-label">Page 1</span><button class="text-btn" type="button" id="history-next">Next →</button></div><div class="export-actions"><a href="/export.csv" id="history-csv" class="text-btn">↓ Filtered CSV</a><a href="/export.xlsx" id="history-xlsx" class="text-btn">↓ Filtered Excel</a></div></div>
-        <div class="table-scroll"><table><thead><tr><th>Source date</th><th>Product</th><th>Price / index</th><th>Supplier</th><th>Source</th><th>Collected on</th><th>Change</th></tr></thead><tbody id="history-table"><tr><td colspan="7" class="empty">Use the filters to load history.</td></tr></tbody></table></div>
+        <div class="table-scroll"><table><thead><tr><th>Source date</th><th>Product</th><th>Price / index</th><th>Supplier</th><th>Source</th><th>Collected on</th><th>Change</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody id="history-table"><tr><td colspan="8" class="empty">Use the filters to load history.</td></tr></tbody></table></div>
         <p class="chart-note">Bitumen: the BLS index is monthly, with December 1984 = 100. Quotes are stored separately in USD/tonne. Date ranges and numeric limits filter published values without interpolation.</p>
       </section>
       <section class="panel compare-panel" id="compare">
@@ -168,7 +168,7 @@
       </div>
 
       <div class="page-view" id="nouveau-prix" data-page="nouveau-prix" aria-label="New price">
-        <article class="panel form-panel" id="manual"><div class="panel-heading"><div><p class="eyebrow">INTERNAL DATA</p><h2>New bitumen price</h2></div><span class="form-icon">＋</span></div><p class="panel-intro">Save a price to extend the history. To manage quote terms, documents, and corrections, open <a href="#fournisseurs">Manage quotes</a>.</p><form id="bitumen-form" data-permission="editor"><div class="form-grid"><label>Price <div class="input-wrap"><input type="number" min="0.01" step="0.01" name="price" required placeholder="520.00"><span>USD/t</span></div></label><label>Source date<input type="date" name="source_date" required></label></div><label>Source / supplier<input type="text" name="source" required placeholder="E.g. ABC Supplier quote · Q3 2026"></label><label>Note <textarea name="notes" rows="2" placeholder="Reference, Incoterm, grade…"></textarea></label><button class="primary-btn full" type="submit">Save observation <span>→</span></button></form></article>
+        <article class="panel form-panel" id="manual"><div class="panel-heading"><div><p class="eyebrow">INTERNAL DATA</p><h2 id="bitumen-title">New bitumen price</h2></div><span class="form-icon">＋</span></div><p class="panel-intro">Save a price to extend the history. To manage quote terms, documents, and corrections, open <a href="#fournisseurs">Manage quotes</a>.</p><form id="bitumen-form" data-permission="editor"><div class="form-grid"><label>Price <div class="input-wrap"><input type="number" min="0.01" step="any" name="price" required placeholder="520.00"><span>USD/t</span></div></label><label>Source date<input type="date" name="source_date" required></label></div><label>Source / supplier<input type="text" name="source" required placeholder="E.g. ABC Supplier quote · Q3 2026"></label><label>Note <textarea name="notes" rows="2" placeholder="Reference, Incoterm, grade…"></textarea></label><button class="primary-btn full" type="submit" id="bitumen-save">Save observation <span>→</span></button><button type="button" class="text-btn" id="bitumen-cancel" hidden>Cancel correction</button></form></article>
       </div>
 
       <div class="page-view" id="fournisseurs" data-page="fournisseurs" aria-label="Suppliers">
@@ -241,29 +241,29 @@
 
       <div class="page-view" id="budget" data-page="budget" aria-label="Budget">
       <section class="panel procurement-panel" id="procurement">
-        <div class="panel-heading"><div><p class="eyebrow">PURCHASE DECISION</p><h2>Prepare a budget</h2></div><span class="form-icon">▣</span></div>
+        <div class="panel-heading"><div><p class="eyebrow">PURCHASE DECISION</p><h2 id="procurement-title">Prepare a budget</h2></div><span class="form-icon">▣</span></div>
         <p class="panel-intro">Calculate total cost, budget difference, and price impact relative to the latest market observation.</p>
         <p id="procurement-quote-link" hidden role="status"></p><button type="button" class="text-btn" id="procurement-unlink-quote" hidden>Switch to a standalone budget</button><form id="procurement-form" data-permission="editor">
           <input type="hidden" name="quote_id"><input type="hidden" name="quote_version">
           <div class="form-grid">
             <label>Product<select name="product" id="procurement-product"><option value="gasoil">Diesel / gasoil</option><option value="brent">Brent crude oil</option><option value="bitume">Bitumen</option></select></label>
             <label>Supplier<input type="text" name="supplier" required maxlength="150" placeholder="E.g. ABC Supplier"></label>
-            <label>Quantity <div class="input-wrap"><input type="number" name="quantity" min="0.000001" step="0.001" required placeholder="1000"><span id="quantity-unit">gallon</span></div></label>
+            <label>Quantity <div class="input-wrap"><input type="number" name="quantity" min="0.000001" step="any" required placeholder="1000"><span id="quantity-unit">gallon</span></div></label>
             <label>Purchase date<input type="date" name="purchase_date" required></label>
             <label>Currency<select name="currency" id="procurement-currency"><option>USD</option><option>EUR</option><option>GBP</option><option>MAD</option><option>CAD</option></select></label>
-            <label>Unit price <div class="input-wrap"><input type="number" name="unit_price" min="0.000001" step="0.0001" required placeholder="81.40"><span id="unit-price-unit">USD/gallon</span></div></label>
+            <label>Unit price <div class="input-wrap"><input type="number" name="unit_price" min="0.000001" step="any" required placeholder="81.40"><span id="unit-price-unit">USD/gallon</span></div></label>
             <label>Exchange rate <input type="number" name="exchange_rate" id="exchange-rate" min="0.000001" step="0.000001" value="1" required><small class="field-help">USD per currency unit</small></label>
-            <label>Transport <input type="number" name="transport_cost" min="0" step="0.01" value="0" placeholder="0"></label>
+            <label>Transport <input type="number" name="transport_cost" min="0" step="any" value="0" placeholder="0"></label>
           </div><details class="budget-cost-details" open><summary>Additional landed costs</summary><p class="field-help">Totals in the budget currency, excluding charges already included in the unit price. Currency: <span id="procurement-cost-currency">USD</span>.</p><div class="form-grid">
 <label>Insurance<input type="number" name="insurance_cost" min="0" step="0.000001" value="0"></label><label>Inspection<input type="number" name="inspection_cost" min="0" step="0.000001" value="0"></label><label>Customs duties<input type="number" name="duties_cost" min="0" step="0.000001" value="0"></label><label>Taxes<input type="number" name="taxes_cost" min="0" step="0.000001" value="0"></label><label>Storage<input type="number" name="storage_cost" min="0" step="0.000001" value="0"></label><label>Heating<input type="number" name="heating_cost" min="0" step="0.000001" value="0"></label><label>Financing costs<input type="number" name="finance_cost" min="0" step="0.000001" value="0"></label></div><div id="procurement-other-costs" class="other-costs"></div><button type="button" class="text-btn" id="procurement-add-cost">＋ Add another cost</button></details><div class="form-grid">
-            <label>Planned budget <input type="number" name="budget_amount" min="0" step="0.01" placeholder="Optional"></label>
+            <label>Planned budget <input type="number" name="budget_amount" min="0" step="any" placeholder="Optional"></label>
           </div>
           <label>Note<textarea name="notes" rows="2" maxlength="500" placeholder="Details about the estimate…"></textarea></label>
-          <button class="primary-btn" type="submit">Calculate purchase impact <span>→</span></button>
+          <button class="primary-btn" type="submit" id="procurement-save">Calculate purchase impact <span>→</span></button> <button type="button" class="text-btn" id="procurement-cancel" hidden>Cancel correction</button>
         </form>
         <div id="procurement-summary" class="purchase-summary" hidden></div><div id="procurement-breakdown" hidden></div>
         <div class="procurement-history-state" id="procurement-history-state" role="status"><p id="procurement-history-message">Loading purchase history…</p><button class="text-btn" type="button" id="procurement-history-retry" hidden>Retry</button></div>
-        <div class="table-scroll procurement-history" id="procurement-history-table" hidden><table><thead><tr><th>Date</th><th>Product</th><th>Supplier</th><th>Quantity</th><th>Total</th><th>Budget difference</th><th>Price impact</th></tr></thead><tbody id="procurement-table"></tbody></table></div>
+        <div class="table-scroll procurement-history" id="procurement-history-table" hidden><table><thead><tr><th>Date</th><th>Product</th><th>Supplier</th><th>Quantity</th><th>Total</th><th>Budget difference</th><th>Price impact</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody id="procurement-table"></tbody></table></div>
       </section>
       </div>
 
@@ -310,6 +310,7 @@
   <script src="/static/connectivity.js"></script>
   <script src="/static/app.js"></script>
   <script src="/static/quotes.js"></script>
+  <script src="/static/records.js"></script>
   <script src="/static/schedules.js"></script>
   <script src="/static/team.js"></script>
 </body>

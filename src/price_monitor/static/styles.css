@@ -155,7 +155,8 @@ textarea { resize: vertical; }
 .text-btn { color: #ddd; background: transparent; border: 0; padding: 0; text-decoration: none; font-size: 11px; font-weight: 500; }
 .text-btn:hover { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
 .muted-link { color: var(--muted); }
-.table-scroll, .table-wrap { max-width: 100%; overflow: auto; margin-top: 22px; border: 1px solid var(--line); border-radius: 7px; overscroll-behavior-inline: contain; }
+/* position keeps hidden header labels inside the scroller instead of widening the page. */
+.table-scroll, .table-wrap { position: relative; max-width: 100%; overflow: auto; margin-top: 22px; border: 1px solid var(--line); border-radius: 7px; overscroll-behavior-inline: contain; }
 table { width: 100%; min-width: 730px; border-collapse: collapse; text-align: left; }
 th { padding: 13px 14px; background: #151515; color: var(--muted); font-size: 9px; font-weight: 500; text-transform: uppercase; letter-spacing: 1px; white-space: nowrap; }
 td { padding: 16px 14px; border-top: 1px solid var(--line); color: #bbb; font-size: 11px; }

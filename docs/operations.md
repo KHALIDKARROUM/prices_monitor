@@ -49,6 +49,15 @@ La sauvegarde doit être exécutée quotidiennement, conservée hors de l'hôte 
 - Rétention indicative : 7 sauvegardes quotidiennes, 4 hebdomadaires et 12 mensuelles, avec chiffrement et copie hors site gérés par l'infrastructure.
 - MySQL doit être configuré avec des binlogs conservés pour permettre une restauration à un instant donné. Les volumes Docker ne remplacent pas les sauvegardes.
 
+Avec le compose fourni, l’image de l’application ne contient pas `mysqldump` : `price-monitor-backup` ne peut donc pas y sauvegarder MySQL. Utilisez le client du service `mysql`, puis copiez le fichier sur l’hôte :
+
+```powershell
+New-Item -ItemType Directory -Force backups
+docker compose exec mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysqldump -u root --single-transaction --hex-blob --routines --events --set-gtid-purged=OFF --result-file=/tmp/price_monitor.sql price_monitor'
+docker compose cp mysql:/tmp/price_monitor.sql backups\price_monitor.sql
+docker compose exec mysql rm /tmp/price_monitor.sql
+```
+
 Exemple SQLite :
 
 ```powershell
@@ -74,6 +83,6 @@ Les notifications sont optionnelles et ne bloquent jamais une collecte. Configur
 - `PRICE_MONITOR_ALERT_EMAIL_TO` et les paramètres `PRICE_MONITOR_ALERT_SMTP_*` : livraison par email.
 - `PRICE_MONITOR_DIGEST_EMAIL_TO` et `PRICE_MONITOR_DIGEST_INTERVAL_HOURS=5` : bilan des collectes envoyé toutes les cinq heures pendant l'exécution, avec les mêmes paramètres SMTP.
 
-Le système conserve l'état des alertes dans `alert_states`. Il notifie les franchissements, les rétablissements, les échecs de source et les sources devenues obsolètes, sans répéter une alerte tant que la condition reste inchangée.
+Le système conserve l'état des alertes dans `alert_states`. Il notifie les franchissements, les rétablissements, les échecs de source et les sources devenues obsolètes, sans répéter une alerte tant que la condition reste inchangée. Une alerte active qu’aucun canal n’a pu livrer est retentée aux évaluations suivantes jusqu’au succès ; les messages de rétablissement ne sont pas retentés. Une règle « Webhook + email » est considérée comme livrée dès qu’un des deux canaux réussit.
 
 Les règles créées dans la section « Alertes de prix » du tableau de bord sont stockées dans `alert_rules`. Le canal choisi par règle limite la livraison au webhook, à l'email ou aux deux. Une règle en pause continue d'être évaluée afin que son état reste visible, mais aucune notification ne lui est envoyée. Les règles enregistrées dans la base prennent le relais de la configuration JSON d'environnement ; celle-ci reste disponible comme secours pour une première installation.

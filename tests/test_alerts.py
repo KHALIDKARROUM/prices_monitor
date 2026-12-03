@@ -235,3 +235,59 @@ def test_live_quote_rule_requires_live_product_and_email(empty_database):
         empty_database.create_alert_rule({"product": "bitume", "direction": "stale", "threshold": 15, "channel": "email"})
     with pytest.raises(ValueError, match="email"):
         empty_database.create_alert_rule({"product": "brent", "direction": "stale", "threshold": 15, "channel": "webhook"})
+
+
+class FailsOnceNotifier(FakeNotifier):
+    def send(self, events):
+        self.batches.append(events)
+        return len(self.batches) > 1
+
+
+def test_price_alert_is_retried_until_delivered(empty_database):
+    notifier = FailsOnceNotifier()
+    manager = AlertManager(empty_database, notifier=notifier, thresholds={"brent": {"above": 90}})
+
+    for _ in range(3):
+        manager.evaluate_prices([{"product": "brent", "price": 91}])
+
+    assert [[event.status for event in batch] for batch in notifier.batches] == [["triggered"], ["triggered"]]
+
+
+def test_source_failure_alert_is_retried_until_delivered(empty_database):
+    notifier = FailsOnceNotifier()
+    manager = AlertManager(empty_database, notifier=notifier)
+    source = {"code": "fred_brent", "label": "Brent", "frequency": "quotidienne", "active": 1,
+              "last_success_at": None, "last_error": "Service unavailable"}
+
+    for _ in range(3):
+        manager.evaluate_sources([source])
+
+    assert [[event.kind for event in batch] for batch in notifier.batches] == [["source_failure"], ["source_failure"]]
+
+
+def test_muted_alert_is_not_repeated(empty_database):
+    notifier = FakeNotifier()
+    manager = AlertManager(empty_database, notifier=notifier,
+                           thresholds={"brent": {"above": {"threshold": 90, "channel": "none"}}})
+
+    manager.evaluate_prices([{"product": "brent", "price": 91}])
+
+    manager.evaluate_prices([{"product": "brent", "price": 91}])
+
+    assert notifier.batches == []
+
+
+def test_failed_channel_stays_pending_when_another_channel_delivers(empty_database):
+    class WebhookOnlyNotifier(FakeNotifier):
+        def send(self, events):
+            self.batches.append(events)
+            return events[0].channel == "webhook"
+
+    notifier = WebhookOnlyNotifier()
+    manager = AlertManager(empty_database, notifier=notifier, thresholds={"brent": {
+        "above": {"threshold": 90, "channel": "webhook"}, "below": {"threshold": 100, "channel": "email"}}})
+
+    manager.evaluate_prices([{"product": "brent", "price": 95}])
+    manager.evaluate_prices([{"product": "brent", "price": 95}])
+
+    assert [[event.channel for event in batch] for batch in notifier.batches] == [["webhook"], ["email"], ["email"]]

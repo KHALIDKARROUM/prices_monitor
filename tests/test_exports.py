@@ -64,3 +64,16 @@ def test_excel_export_creates_readable_workbook_with_frozen_header():
     ]
     assert [cell.value for cell in sheet[2]] == list(sample_row().values()) + [None, None, None]
     assert sheet[1][0].font.bold is True
+
+
+def test_exports_keep_user_text_from_becoming_formulas():
+    formula = '=HYPERLINK("http://example.invalid","click")'
+    row = {**sample_row(), "supplier": formula, "source": "+1+1", "notes": "@SUM(A1)", "variation": -2.5}
+
+    exported = list(csv.DictReader(io.StringIO(csv_bytes([row]).decode("utf-8-sig"))))[0]
+    sheet = load_workbook(io.BytesIO(xlsx_bytes([row])))["Observations"]
+
+    assert (exported["supplier"], exported["source"], exported["notes"]) == ("'" + formula, "'+1+1", "'@SUM(A1)")
+    assert exported["variation"] == "-2.5"
+    assert (sheet["G2"].value, sheet["G2"].data_type) == (formula, "s")
+    assert not any(cell.data_type == "f" for cells in sheet.iter_rows() for cell in cells)

@@ -26,7 +26,11 @@ EQUIVALENCE_FIELDS = {"product": "Product", "grade": "Grade", "specification": "
                       "document_type": "Commercial document type"}
 
 
-class QuoteNotFound(ValueError):
+class RecordNotFound(ValueError):
+    """A saved record the request names does not exist."""
+
+
+class QuoteNotFound(RecordNotFound):
     pass
 
 

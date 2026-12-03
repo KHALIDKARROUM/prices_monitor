@@ -208,6 +208,7 @@ input[type=checkbox] { display: inline-block; width: 15px; height: 15px; min-hei
 .alert-dot, .activity-dot { width: 6px; height: 6px; margin-top: 7px; flex-shrink: 0; border-radius: 50%; background: var(--aqua); }
 .alert-rule.active .alert-dot, .activity-dot.error { background: var(--red); }
 .alert-rule.muted .alert-dot { background: #888; }
+.record-actions { display: flex; gap: 12px; white-space: nowrap; }
 .alert-rule-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 .alert-status { color: var(--muted); font-size: 10px; }
 .alert-status.active, .danger-btn { color: var(--red); }

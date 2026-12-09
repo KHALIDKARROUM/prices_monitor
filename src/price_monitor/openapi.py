@@ -257,6 +257,9 @@ def quote_operation(summary, success="200", schema=None, parameters=None):
     if parameters:
         operation["parameters"] = parameters
     return operation
+OPENAPI_SPEC["paths"]["/api/procurement-signal"] = {
+    "get": {"tags": ["procurement"], "summary": "Quote-timing signal per product", "security": quote_security, "responses": {"200": {"description": "For each product, request_quotes, wait, or insufficient_information with a plain-language reason, the forecast change, and the state of the active supplier quotes. Decision support for timing quote requests only; not financial advice or an executable price."}, "401": {"description": "Authentication required"}, "403": {"description": "Role or local-development restriction"}}}
+}
 OPENAPI_SPEC["paths"].update({
     "/api/quotes": {"description": "Private quotes, separate from market observations. Same local development exception as /api/procurements.",
         "get": quote_operation("Paginated quotes", parameters=[{"$ref": "#/components/parameters/Page"}, {"$ref": "#/components/parameters/PageSize"}, {"$ref": "#/components/parameters/Product"}, {"name": "supplier", "in": "query", "schema": {"type": "string"}}]),

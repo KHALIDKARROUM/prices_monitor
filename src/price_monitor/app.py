@@ -38,6 +38,7 @@ from .observability import logger, metrics
 from .openapi import OPENAPI_SPEC
 from .services.export import csv_bytes, xlsx_bytes
 from .services.forecasting import build_forecast
+from .services.procurement_signal import PRODUCTS as SIGNAL_PRODUCTS, build_procurement_signals
 from .services.alerts import AlertManager
 from .services.procurement import build_procurement_guide
 from .services.scheduler import CollectionScheduler, CollectionCoordinator
@@ -562,6 +563,12 @@ class Handler(WSGIRequest):
             if parsed.path == "/api/forecast":
                 history_days = max(90, min(1825, int(query.get("history_days", [1825])[0])))
                 return self.send_json(build_forecast(database, history_days=history_days))
+            if parsed.path == "/api/procurement-signal":
+                if not self._protect_local_records():
+                    return
+                forecast_payload = build_forecast(database)
+                quotes_by_product = {product: database.quotes(product=product, page_size=100)["items"] for product in SIGNAL_PRODUCTS}
+                return self.send_json(build_procurement_signals(forecast_payload, quotes_by_product))
             if parsed.path == "/api/forecast-performance":
                 window = max(1, min(365, int(query.get("window", [90])[0])))
                 product = query.get("product", [None])[0]

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import threading
+from datetime import date, timedelta
 from price_monitor.http_wsgi import WSGIServer
 
 import pytest
@@ -111,3 +112,30 @@ def test_invalid_json_and_fields_are_reported_as_input_errors(quote_server, payl
     server, _ = quote_server
     status, _, _ = quote_request(server, "POST", "/api/quotes", payload)
     assert status == 400
+
+
+def test_procurement_signal_route_requires_credentials_and_reports_each_product(quote_server):
+    server, db = quote_server
+    status, _, _ = request(server, "GET", "/api/procurement-signal")
+    assert status == 401
+
+    status, _, body = quote_request(server, "GET", "/api/procurement-signal")
+    assert status == 200
+    payload = json.loads(body)
+    assert set(payload["signals"]) == {"gasoil", "brent", "bitume"}
+    assert all(item["signal"] == "insufficient_information" for item in payload["signals"].values())
+    assert "not financial advice" in payload["disclaimer"]
+
+
+def test_procurement_signal_route_uses_the_buyers_active_quotes(quote_server):
+    server, db = quote_server
+    today = date.today()
+    status, _, _ = quote_request(server, "POST", "/api/quotes", quote_input(
+        valid_until=(today + timedelta(days=2)).isoformat()))
+    assert status == 201
+
+    status, _, body = quote_request(server, "GET", "/api/procurement-signal")
+    bitumen = json.loads(body)["signals"]["bitume"]
+    assert status == 200
+    assert bitumen["signal"] == "request_quotes"
+    assert bitumen["quote"]["state"] == "expiring"

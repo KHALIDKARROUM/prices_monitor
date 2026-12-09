@@ -190,6 +190,11 @@ def refresh_alert_states() -> None:
     manager.evaluate_live_freshness(database.source_health())
 
 
+SIGNAL_FORECAST_TTL_SECONDS = 120
+SIGNAL_FORECAST_LOCK = threading.Lock()
+SIGNAL_FORECAST_CACHE: dict = {"database": None, "at": 0.0, "payload": None}
+
+
 class Handler(WSGIRequest):
     server_version = "PriceMonitor/1.0"
 
@@ -441,6 +446,16 @@ class Handler(WSGIRequest):
     def _protect_local_alerts(self) -> bool:
         return self.principal is not None
 
+    def _signal_forecast(self) -> dict:
+        """Reuse a recent forecast: computing it takes seconds and quotes, not the forecast, change often."""
+        with SIGNAL_FORECAST_LOCK:
+            cached = SIGNAL_FORECAST_CACHE
+            if cached["database"] is database and time.monotonic() - cached["at"] < SIGNAL_FORECAST_TTL_SECONDS:
+                return cached["payload"]
+            payload = build_forecast(database)
+            cached.update(database=database, at=time.monotonic(), payload=payload)
+            return payload
+
     def _protect_local_records(self) -> bool:
         """Allow the local dashboard to read and save quotes and estimates."""
         return self.principal is not None
@@ -566,7 +581,7 @@ class Handler(WSGIRequest):
             if parsed.path == "/api/procurement-signal":
                 if not self._protect_local_records():
                     return
-                forecast_payload = build_forecast(database)
+                forecast_payload = self._signal_forecast()
                 quotes_by_product = {product: database.quotes(product=product, page_size=100)["items"] for product in SIGNAL_PRODUCTS}
                 return self.send_json(build_procurement_signals(forecast_payload, quotes_by_product))
             if parsed.path == "/api/forecast-performance":

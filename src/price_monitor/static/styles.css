@@ -366,3 +366,17 @@ footer { display: flex; justify-content: space-between; gap: 12px; border-top: 1
 .chart-wrap.absolute-chart { height: 480px; }
 .team-user { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; padding: 18px 0; border-bottom: 1px solid #292929; }
 .team-user label { flex: 1 1 160px; }
+
+.signal-panel { padding: 16px 20px; margin-bottom: 24px; border: 1px solid var(--line); border-radius: 8px; background: #111; }
+.signal-panel[hidden] { display: none; }
+.signal-heading { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
+.signal-heading h2 { margin: 4px 0 0; font-size: 15px; }
+.signal-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; padding: 0; margin: 14px 0 0; list-style: none; }
+.signal-item { min-width: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.signal-head { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; flex-wrap: wrap; }
+.signal-item p { margin: 8px 0 0; font-size: 12px; line-height: 1.6; color: #bbb; overflow-wrap: anywhere; }
+.signal-badge { font-size: 11px; color: var(--muted); }
+.signal-act { border-color: #72582e; }
+.signal-act .signal-badge { color: var(--orange); }
+.signal-wait .signal-badge { color: var(--aqua); }
+.signal-disclaimer { margin: 12px 0 0; font-size: 11px; color: var(--muted); }

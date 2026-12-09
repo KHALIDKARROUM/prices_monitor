@@ -139,3 +139,18 @@ def test_procurement_signal_route_uses_the_buyers_active_quotes(quote_server):
     assert status == 200
     assert bitumen["signal"] == "request_quotes"
     assert bitumen["quote"]["state"] == "expiring"
+
+
+def test_procurement_signal_reuses_the_forecast_but_not_the_quotes(quote_server, monkeypatch):
+    server, db = quote_server
+    calls = []
+    monkeypatch.setattr(app_module, "build_forecast", lambda database: calls.append(1) or {"products": {}})
+    app_module.SIGNAL_FORECAST_CACHE.update(database=None, at=0.0, payload=None)
+
+    first = json.loads(quote_request(server, "GET", "/api/procurement-signal")[2])
+    assert first["signals"]["bitume"]["quote"]["state"] == "none"
+    quote_request(server, "POST", "/api/quotes", quote_input())
+    second = json.loads(quote_request(server, "GET", "/api/procurement-signal")[2])
+
+    assert len(calls) == 1
+    assert second["signals"]["bitume"]["quote"]["state"] == "valid"

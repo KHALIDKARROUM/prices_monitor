@@ -106,7 +106,7 @@ def product_signal(
     if view["usable"] and view["change_pct"] >= threshold:
         signal = REQUEST_QUOTES
         reason = (
-            f"The validated forecast expects a rise of {view['change_pct']:.1f}% within {horizon_text} "
+            f"The forecast expects a rise of {view['change_pct']:.1f}% within {horizon_text} "
             f"(trigger: {threshold:.0f}%), and {_quote_phrase(quote)}."
         )
     elif quote["state"] in {"expired", "expiring"}:
@@ -117,7 +117,7 @@ def product_signal(
     elif view["usable"]:
         signal = WAIT
         reason = (
-            f"The validated forecast shows {view['change_pct']:+.1f}% within {horizon_text}, below the "
+            f"The forecast shows {view['change_pct']:+.1f}% within {horizon_text}, below the "
             f"{threshold:.0f}% trigger, and {_quote_phrase(quote)}."
         )
     else:

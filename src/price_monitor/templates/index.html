@@ -61,6 +61,10 @@
         <div class="attention-heading"><h2 id="attention-title">Needs attention</h2><span id="attention-count" role="status" aria-live="polite">Checking…</span></div>
         <ul id="attention-items"></ul><p id="attention-note">Prices, alerts, forecasts, and provider availability.</p>
       </section>
+      <section id="quote-signal" class="signal-panel" aria-labelledby="quote-signal-title" hidden>
+        <div class="signal-heading"><div><p class="eyebrow">QUOTE TIMING</p><h2 id="quote-signal-title">When to request supplier quotes</h2></div><a class="text-btn" href="#fournisseurs">Manage quotes →</a></div>
+        <div id="quote-signal-body"></div>
+      </section>
       <section id="overview" class="hero-row">
         <div><p class="muted">Overview · <span id="period-label">Last 30 days</span></p><p class="last-update">Last updated <strong id="last-update">—</strong></p></div>
         <div class="hero-actions"><select id="period-select" aria-label="Market period"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option><option value="365">12 months</option><option value="1825">5 years</option></select><button class="primary-btn" id="collect-btn"><span>↻</span> Collect now</button></div>
@@ -308,6 +312,7 @@
   <script src="/static/attention.js"></script>
   <script src="/static/connectivity.js"></script>
   <script src="/static/app.js"></script>
+  <script src="/static/signal.js"></script>
   <script src="/static/quotes.js"></script>
   <script src="/static/records.js"></script>
   <script src="/static/schedules.js"></script>

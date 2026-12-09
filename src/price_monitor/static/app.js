@@ -820,7 +820,7 @@ showPage({ animate: false, focus: false, scroll: false });
 
 $('#period-select').addEventListener('change', loadDashboard);
 $('#forecast-horizon').addEventListener('change', renderForecast);
-$('#refresh-btn').addEventListener('click', () => { loadDashboard(); loadForecast(); loadAlerts(); loadLogs(); loadHistory(historyPage); loadBitumenHistory(bitumenHistoryPage); loadProcurements(); loadProcurementGuide(); showToast('Dashboard refreshed.'); });
+$('#refresh-btn').addEventListener('click', () => { loadDashboard(); loadForecast(); loadAlerts(); loadLogs(); loadHistory(historyPage); loadBitumenHistory(bitumenHistoryPage); loadProcurements(); loadProcurementGuide(); globalThis.PriceMonitorSignal?.load(); showToast('Dashboard refreshed.'); });
 $('#collect-btn').addEventListener('click', async () => {
   const button = $('#collect-btn');
   button.disabled = true;

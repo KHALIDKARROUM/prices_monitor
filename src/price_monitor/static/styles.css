@@ -275,6 +275,7 @@ input[type=checkbox] { display: inline-block; width: 15px; height: 15px; min-hei
 .activity-text small { display: block; margin-top: 5px; color: var(--muted); font-size: 10px; overflow-wrap: anywhere; }
 .empty { padding: 26px 12px; text-align: center; color: var(--muted); font-size: 12px; }
 .error-note { color: var(--red); }
+.success-note { color: var(--aqua); }
 .skeleton { min-height: 205px; animation: skeleton 1.4s ease-in-out infinite alternate; }
 @keyframes skeleton { to { background-color: #1b1b1b; } }
 .toast { position: fixed; right: 28px; bottom: 24px; z-index: 40; max-width: 460px; padding: 14px 18px; border: 1px solid #454545; border-radius: 8px; background: #202020; color: #eee; font-size: 12px; opacity: 0; transform: translateY(12px); transition: opacity .25s, transform .25s var(--ease); pointer-events: none; }

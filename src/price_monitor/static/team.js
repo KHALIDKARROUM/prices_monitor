@@ -19,6 +19,8 @@
   let users = [];
   let auditPage = 1;
   const $team = selector => document.querySelector(selector);
+  // Errors stay red; confirmations use the normal text colour.
+  const teamMessage = (text, ok = false) => { const note = $team('#team-message'); note.textContent = text; note.classList.toggle('error-note', !ok); note.classList.toggle('success-note', ok); };
   const jsonOptions = (method, payload) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
   async function request(url, options = {}) {
     const response = await window.PriceMonitorAuth.fetch(url, options);
@@ -48,7 +50,7 @@
     $team('#token-list').innerHTML = data.tokens.map(row => `<div class="team-user"><strong>${escape(row.label)}</strong><span>Expires ${escape(new Date(row.expires_at * 1000).toLocaleDateString('en-US'))}</span>${row.revoked_at ? '<span>Revoked</span>' : `<button type="button" class="text-btn" data-revoke-token="${row.id}">Revoke</button>`}</div>`).join('');
   }
   async function refreshTeam() {
-    try { await loadUsers(); await loadAudit(); } catch (error) { $team('#team-message').textContent = error.message; }
+    try { await loadUsers(); await loadAudit(); } catch (error) { teamMessage(error.message); }
   }
   $team('#team-refresh').addEventListener('click', refreshTeam);
   $team('#user-form').addEventListener('submit', async event => {
@@ -56,9 +58,9 @@
     try {
       await request('/api/users', jsonOptions('POST', Object.fromEntries(new FormData(event.target))));
       event.target.reset();
-      $team('#team-message').textContent = 'Account added. Share the initial password privately.';
+      teamMessage('Account added. Share the initial password privately.', true);
       await refreshTeam();
-    } catch (error) { $team('#team-message').textContent = error.message; }
+    } catch (error) { teamMessage(error.message); }
   });
   $team('#team-users').addEventListener('submit', async event => {
     event.preventDefault();
@@ -70,10 +72,10 @@
     if (!payload.password) delete payload.password;
     try {
       await request(`/api/users/${user.id}`, jsonOptions('PUT', payload));
-      $team('#team-message').textContent = 'Account updated.';
+      teamMessage('Account updated.', true);
       await window.PriceMonitorAuth.refresh();
       await refreshTeam();
-    } catch (error) { $team('#team-message').textContent = error.message; }
+    } catch (error) { teamMessage(error.message); }
   });
   $team('#password-form').addEventListener('submit', async event => {
     event.preventDefault();
@@ -105,8 +107,8 @@
       await loadTokens();
     } catch (error) { $team('#account-message').textContent = error.message; }
   });
-  $team('#audit-prev').addEventListener('click', () => { auditPage--; loadAudit().catch(error => { $team('#team-message').textContent = error.message; }); });
-  $team('#audit-next').addEventListener('click', () => { auditPage++; loadAudit().catch(error => { $team('#team-message').textContent = error.message; }); });
+  $team('#audit-prev').addEventListener('click', () => { auditPage--; loadAudit().catch(error => { teamMessage(error.message); }); });
+  $team('#audit-next').addEventListener('click', () => { auditPage++; loadAudit().catch(error => { teamMessage(error.message); }); });
   window.PriceMonitorAuth.ready.then(state => {
     if (state.role === 'admin') refreshTeam();
     if (state.user) loadTokens().catch(error => { $team('#account-message').textContent = error.message; });

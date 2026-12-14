@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-import smtplib
-import ssl
+import smtplib  # noqa: F401  (tests patch smtplib.SMTP through this module)
 import time
 from collections import Counter
 from datetime import datetime, timezone
-from email.message import EmailMessage
 from typing import Callable
 
 from ..config import (
@@ -23,6 +21,7 @@ from ..config import (
 )
 from ..database import DatabaseBackend
 from ..observability import logger, metrics
+from .mailer import send_smtp
 
 
 def _utc_label(value: datetime | str) -> str:
@@ -82,17 +81,11 @@ def send_email(recipients: tuple[str, ...] | list[str], subject: str, body: str)
     """Send a plain-text email through the SMTP account configured for alerts."""
     if not (recipients and smtp_ready()):
         raise RuntimeError("Email recipient or SMTP settings are incomplete")
-    message = EmailMessage()
-    message["Subject"] = subject
-    message["From"] = ALERT_SMTP_FROM or ALERT_SMTP_USER
-    message["To"] = ", ".join(recipients)
-    message.set_content(body)
-    with smtplib.SMTP(ALERT_SMTP_HOST, ALERT_SMTP_PORT, timeout=ALERT_WEBHOOK_TIMEOUT_SECONDS) as server:
-        if ALERT_SMTP_USE_TLS:
-            server.starttls(context=ssl.create_default_context())
-        if ALERT_SMTP_USER:
-            server.login(ALERT_SMTP_USER, ALERT_SMTP_PASSWORD)
-        server.send_message(message)
+    send_smtp(
+        host=ALERT_SMTP_HOST, port=ALERT_SMTP_PORT, user=ALERT_SMTP_USER, password=ALERT_SMTP_PASSWORD,
+        sender=ALERT_SMTP_FROM or ALERT_SMTP_USER, use_tls=ALERT_SMTP_USE_TLS,
+        recipients=recipients, subject=subject, body=body,
+    )
 
 
 def send_digest_email(subject: str, body: str) -> None:

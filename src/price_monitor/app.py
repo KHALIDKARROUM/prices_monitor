@@ -40,6 +40,8 @@ from .services.export import csv_bytes, xlsx_bytes
 from .services.forecasting import build_forecast
 from .services.procurement_signal import PRODUCTS as SIGNAL_PRODUCTS, build_procurement_signals
 from .services.alerts import AlertManager
+from .services.mailer import EmailDeliveryError, email_health
+from .services.signal_alerts import send_test_email, set_paused, signal_alert_status
 from .services.procurement import build_procurement_guide
 from .services.scheduler import CollectionScheduler, CollectionCoordinator
 from .services.connectivity import ConnectivityMonitor
@@ -456,6 +458,26 @@ class Handler(WSGIRequest):
             cached.update(database=database, at=time.monotonic(), payload=payload)
             return payload
 
+    def _signal_alerts_post(self) -> None:
+        """Pause, resume or test the buy/wait advice emails."""
+        if not self._protect_local_alerts():
+            return
+        payload = self._trusted_payload(self._json_payload(16 * 1024))
+        action = payload.get("action")
+        if action in {"pause", "resume"}:
+            status = self._mutation(f"signal_alert.{action}d", "signal_alert", lambda: set_paused(action == "pause"), payload)
+            return self.send_json({"signal_alerts": status})
+        if action != "test":
+            return self.send_json({"error": "Unknown action. Use pause, resume or test."}, 400)
+        forecast_payload = self._signal_forecast()
+        quotes_by_product = {product: database.quotes(product=product, page_size=100)["items"] for product in SIGNAL_PRODUCTS}
+        signals = build_procurement_signals(forecast_payload, quotes_by_product)["signals"]
+        try:
+            subject = self._mutation("signal_alert.tested", "signal_alert", lambda: send_test_email(signals), payload)
+        except (EmailDeliveryError, RuntimeError) as exc:
+            return self.send_json({"error": str(exc), "email_health": email_health()}, 502)
+        return self.send_json({"status": "sent", "subject": subject, "email_health": email_health()})
+
     def _protect_local_records(self) -> bool:
         """Allow the local dashboard to read and save quotes and estimates."""
         return self.principal is not None
@@ -627,7 +649,12 @@ class Handler(WSGIRequest):
                     data_kind=query.get("data_kind", ["quote"])[0],
                 ))
             if parsed.path == "/api/alerts":
-                return self.send_json({"alerts": database.alert_rules(), "channels": alert_channel_status()})
+                return self.send_json({
+                    "alerts": database.alert_rules(),
+                    "channels": alert_channel_status(),
+                    "email_health": email_health(),
+                    "signal_alerts": signal_alert_status(),
+                })
             if parsed.path == "/api/observations":
                 if not self._protect_local_records():
                     return
@@ -714,6 +741,8 @@ class Handler(WSGIRequest):
                     quote = self._mutation("document.attached", "quote", lambda: database.attach_quote_document(int(match[1]), payload), payload, match[1])
                     return self.send_json({"quote": quote}, 201)
                 return self.send_json({"error": "Route introuvable"}, 404)
+            if parsed.path == "/api/signal-alerts":
+                return self._signal_alerts_post()
             if parsed.path == "/api/collect":
                 if not self._protect_collection():
                     return

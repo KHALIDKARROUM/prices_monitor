@@ -119,3 +119,68 @@ def test_email_explains_both_kinds_of_advice():
     assert "BUY NOW: prices are expected to rise" in body
     assert "WAIT: no significant rise is expected" in body
     assert "not\nfinancial advice" in body
+
+
+def test_paused_alerts_send_nothing_until_resumed(tmp_path):
+    from price_monitor.services.signal_alerts import set_paused, signal_alert_status
+
+    harness = Harness(tmp_path, {"gasoil": WAIT})
+    set_paused(True, harness.state_path)
+    assert signal_alert_status(harness.state_path)["paused"] is True
+    alerts = harness.alerts()
+    assert not alerts.maybe_check()
+    assert harness.sent == []
+
+    status = set_paused(False, harness.state_path)
+    assert status["paused"] is False
+    harness.clock[0] += 30 * 60
+    assert alerts.maybe_check()
+    # Pausing never counted as a first email, so the welcome text is still shown.
+    assert "now active" in harness.sent[0][2]
+    status = signal_alert_status(harness.state_path)
+    assert status["emailed_advice"] == {"gasoil": WAIT}
+    assert status["last_sent_at"]
+
+
+def test_mailer_explains_a_rejected_gmail_login(monkeypatch):
+    import smtplib
+
+    from price_monitor.services import mailer
+
+    class FakeSMTP:
+        def __init__(self, host, port, timeout):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def starttls(self, context):
+            pass
+
+        def login(self, user, password):
+            if password != "good":
+                raise smtplib.SMTPServerDisconnected("Connection unexpectedly closed")
+
+        def send_message(self, message):
+            pass
+
+    monkeypatch.setattr(mailer.smtplib, "SMTP", FakeSMTP)
+    mailer.reset_email_health()
+    settings = dict(host="smtp.gmail.com", port=587, user="me@gmail.com", sender="me@gmail.com",
+                    use_tls=True, recipients=["you@example.com"], subject="s", body="b")
+
+    try:
+        mailer.send_smtp(password="12345678", **settings)
+    except mailer.EmailDeliveryError as exc:
+        assert "16-letter app password" in str(exc)
+    else:
+        raise AssertionError("a rejected login must raise")
+    health = mailer.email_health()
+    assert health["status"] == "failing" and "rejected the login" in health["problem"]
+
+    mailer.send_smtp(password="good", **settings)
+    assert mailer.email_health()["status"] == "ok"
+    mailer.reset_email_health()

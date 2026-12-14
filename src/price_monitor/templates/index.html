@@ -119,17 +119,22 @@
       <div class="page-view" id="veille" data-page="veille" aria-label="Alerts">
       <section class="panel alerts-panel" id="alerts">
         <div class="panel-heading"><div><p class="eyebrow">MONITORING</p><h2>Alert rules</h2></div><button class="text-btn" type="button" id="alert-new" data-permission="editor">＋ New rule</button></div>
-        <p class="chart-note" id="alert-channel-status">Loading notification settings…</p>
+        <p class="chart-note" id="alert-channel-status" role="status">Loading notification settings…</p>
+        <article class="alert-rule signal-alert" id="signal-alert-card" aria-labelledby="signal-alert-title">
+          <div class="alert-rule-main"><span class="alert-dot"></span><div><strong id="signal-alert-title">Buy / wait advice</strong><p id="signal-alert-summary">Loading…</p><ul class="signal-alert-advice" id="signal-alert-advice"></ul><small id="signal-alert-meta"></small></div></div>
+          <div class="alert-rule-actions"><span class="alert-status" id="signal-alert-status"></span><button class="text-btn" type="button" id="signal-alert-test" data-permission="editor" hidden>Send test email</button><button class="text-btn" type="button" id="signal-alert-toggle" data-permission="editor" hidden>Pause</button></div>
+        </article>
         <div class="alerts-layout">
-          <form id="alert-form" data-permission="editor" class="alert-form">
+          <form id="alert-form" data-permission="editor" class="alert-form" autocomplete="off">
             <div class="alert-form-heading"><strong id="alert-form-title">Create a rule</strong><button class="text-btn" type="button" id="alert-cancel" hidden>Cancel</button></div>
             <label>Product<select name="product"><option value="gasoil">Diesel / gasoil</option><option value="brent">Brent crude oil</option><option value="bitume">Bitumen</option></select></label>
             <label id="alert-instrument-field">Tracked instrument<select name="instrument"></select></label>
             <label id="alert-basis-field" hidden>Tracked value<select name="basis"><option value="quote">Supplier quote · USD/tonne</option><option value="index">Monthly BLS index · Dec. 1984 = 100</option></select></label>
             <label>Condition<select name="direction"><option value="above">Price above</option><option value="below">Price below</option><option value="stale">Live quote is stale</option></select></label>
-            <label><span id="alert-threshold-label">Price threshold</span><input type="number" name="threshold" min="0.000001" step="any" required placeholder="90"></label>
+            <label><span id="alert-threshold-label">Price threshold</span><input type="number" name="threshold" min="0.000001" step="any" required placeholder="90" aria-describedby="alert-threshold-hint"></label>
+            <p class="field-help" id="alert-threshold-hint" hidden></p>
             <p class="field-help" id="alert-freshness-help" hidden>Receive an email when the latest market quote exceeds the chosen age, and again when a recent quote returns. Market closure can also trigger the alert.</p>
-            <label>Notification<select name="channel"><option value="webhook">Webhook</option><option value="email">Email</option><option value="both">Webhook + email</option></select></label>
+            <label>Notification<select name="channel"><option value="email">Email</option><option value="webhook">Webhook</option><option value="both">Webhook + email</option></select></label>
             <label class="alert-muted-field"><input type="checkbox" name="muted"> Pause notifications</label>
             <button class="primary-btn full" type="submit" id="alert-save">Create alert <span>→</span></button>
           </form>

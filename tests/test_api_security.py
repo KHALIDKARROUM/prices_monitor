@@ -506,3 +506,51 @@ def test_server_errors_do_not_expose_internal_details(monkeypatch):
 ])
 def test_metric_labels_come_from_a_fixed_set_of_routes(path, label):
     assert app_module.metric_path(path) == label
+
+
+def test_buy_wait_emails_can_be_paused_and_tested(api_server, monkeypatch, tmp_path):
+    from functools import partial
+
+    from price_monitor.services import signal_alerts
+    from price_monitor.services.mailer import EmailDeliveryError
+
+    server, database = api_server
+    state = tmp_path / "signal_state.json"
+    monkeypatch.setattr(app_module, "set_paused", partial(signal_alerts.set_paused, path=state))
+    monkeypatch.setattr(app_module, "signal_alert_status", partial(signal_alerts.signal_alert_status, path=state))
+    key = {"X-API-Key": "test-api-key"}
+
+    status, _, body = request(server, "GET", "/api/alerts", key)
+    assert status == 200
+    payload = json.loads(body)
+    assert payload["signal_alerts"]["paused"] is False
+    assert payload["email_health"]["status"] in {"unknown", "ok", "failing"}
+
+    def post(action):
+        data = json.dumps({"action": action})
+        return request(server, "POST", "/api/signal-alerts",
+                       {**key, "Content-Type": "application/json", "Content-Length": str(len(data))}, data)
+
+    status, _, _ = request(server, "POST", "/api/signal-alerts", body='{"action": "pause"}')
+    assert status == 401
+    status, _, body = post("pause")
+    assert status == 200 and json.loads(body)["signal_alerts"]["paused"] is True
+    status, _, body = post("resume")
+    assert status == 200 and json.loads(body)["signal_alerts"]["paused"] is False
+    status, _, _ = post("explode")
+    assert status == 400
+
+    monkeypatch.setattr(app_module, "build_forecast", lambda _database: {"products": {}})
+    monkeypatch.setattr(database, "quotes", lambda **_: {"items": []}, raising=False)
+
+    def refuse(_signals):
+        raise EmailDeliveryError("The mail server rejected the login.")
+
+    monkeypatch.setattr(app_module, "send_test_email", refuse)
+    status, _, body = post("test")
+    assert status == 502
+    assert "rejected the login" in json.loads(body)["error"]
+
+    monkeypatch.setattr(app_module, "send_test_email", lambda signals: f"Price Monitor | Test | {len(signals)}")
+    status, _, body = post("test")
+    assert status == 200 and json.loads(body)["subject"] == "Price Monitor | Test | 3"

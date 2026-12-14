@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -19,12 +20,17 @@ from typing import Any, Callable
 from ..config import DEMO_MODE, SIGNAL_CHECK_MINUTES, SIGNAL_EMAIL_TO, SIGNAL_STATE_PATH
 from ..database import DatabaseBackend
 from ..observability import logger, metrics
-from .digest import send_email
+from .mailer import send_email
 from .procurement_signal import INSUFFICIENT, PRODUCTS, REQUEST_QUOTES, WAIT, build_procurement_signals
 
 ACTIONABLE = (REQUEST_QUOTES, WAIT)
 # Let the first collections finish before the first check after start-up.
 FIRST_CHECK_DELAY_SECONDS = 120
+
+# Keys of the state file that are settings, not products.
+PAUSED_KEY = "_paused"
+LAST_SENT_KEY = "_last_sent_at"
+_STATE_LOCK = threading.RLock()
 
 PRODUCT_NAMES = {"gasoil": "Gasoil (diesel)", "brent": "Brent crude", "bitume": "Bitumen"}
 ADVICE = {REQUEST_QUOTES: "BUY NOW", WAIT: "WAIT", INSUFFICIENT: "NOT ENOUGH DATA"}
@@ -106,21 +112,11 @@ class SignalAlerts:
         self.monotonic = monotonic
         self.next_due = self.monotonic() + first_delay_seconds
 
-    def load_state(self) -> dict[str, dict[str, Any]] | None:
-        try:
-            state = json.loads(self.state_path.read_text(encoding="utf-8"))
-        except FileNotFoundError:
-            return None
-        except (OSError, ValueError):
-            logger.warning("Unreadable signal alert state; starting again", extra={"event": "signal_alert_state_invalid"})
-            return None
-        return state if isinstance(state, dict) else None
+    def load_state(self) -> dict[str, Any] | None:
+        return load_state(self.state_path)
 
-    def save_state(self, state: dict[str, dict[str, Any]]) -> None:
-        self.state_path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = self.state_path.with_suffix(".tmp")
-        temporary.write_text(json.dumps(state, indent=2), encoding="utf-8")
-        temporary.replace(self.state_path)
+    def save_state(self, state: dict[str, Any]) -> None:
+        save_state(self.state_path, state)
 
     def maybe_check(self) -> bool:
         """Run a check when due. Returns True when an email was sent."""
@@ -136,9 +132,17 @@ class SignalAlerts:
             return False
 
     def check(self) -> bool:
+        if (self.load_state() or {}).get(PAUSED_KEY):
+            return False
         signals = self.compute(self.database)["signals"]
+        with _STATE_LOCK:
+            return self._email_changes(signals)
+
+    def _email_changes(self, signals: dict[str, dict[str, Any]]) -> bool:
         stored = self.load_state()
         state = dict(stored or {})
+        if state.get(PAUSED_KEY):
+            return False
         changes: list[tuple[str, str | None, dict[str, Any]]] = []
         for product in PRODUCTS:
             signal = signals.get(product)
@@ -149,12 +153,14 @@ class SignalAlerts:
                 changes.append((product, previous, signal))
         if not changes:
             return False
-        subject, body = format_signal_email(changes, signals, first=stored is None)
+        first = not any(product in state for product in PRODUCTS)
+        subject, body = format_signal_email(changes, signals, first=first)
         self.send(self.recipients, subject, body)
         # Saved only after the email went out, so a failed send is retried.
         sent_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
         for product, _, signal in changes:
             state[product] = {"signal": signal["signal"], "since": sent_at}
+        state[LAST_SENT_KEY] = sent_at
         self.save_state(state)
         metrics.increment("price_monitor_signal_notifications_total", labels={"status": "success"})
         logger.info(
@@ -162,6 +168,67 @@ class SignalAlerts:
             extra={"event": "signal_alert_sent", "products": [product for product, _, _ in changes]},
         )
         return True
+
+
+def load_state(path: Path = SIGNAL_STATE_PATH) -> dict[str, Any] | None:
+    try:
+        state = json.loads(Path(path).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError):
+        logger.warning("Unreadable signal alert state; starting again", extra={"event": "signal_alert_state_invalid"})
+        return None
+    return state if isinstance(state, dict) else None
+
+
+def save_state(path: Path, state: dict[str, Any]) -> None:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(state, indent=2), encoding="utf-8")
+    temporary.replace(path)
+
+
+def signal_alert_status(path: Path = SIGNAL_STATE_PATH) -> dict[str, Any]:
+    """What the Alerts page shows about buy/wait emails."""
+    state = load_state(path) or {}
+    return {
+        "configured": bool(SIGNAL_EMAIL_TO) and not DEMO_MODE,
+        "recipients": list(SIGNAL_EMAIL_TO),
+        "paused": bool(state.get(PAUSED_KEY)),
+        "last_sent_at": state.get(LAST_SENT_KEY),
+        "interval_minutes": SIGNAL_CHECK_MINUTES,
+        "emailed_advice": {
+            product: state[product]["signal"] for product in PRODUCTS if isinstance(state.get(product), dict)
+        },
+    }
+
+
+def set_paused(paused: bool, path: Path = SIGNAL_STATE_PATH) -> dict[str, Any]:
+    with _STATE_LOCK:
+        state = load_state(path) or {}
+        if paused:
+            state[PAUSED_KEY] = True
+        else:
+            state.pop(PAUSED_KEY, None)
+        save_state(path, state)
+    return signal_alert_status(path)
+
+
+def build_test_email(signals: dict[str, dict[str, Any]]) -> tuple[str, str]:
+    """The subject and body of a test email with the current advice."""
+    changes = [(product, None, signals[product]) for product in PRODUCTS if product in signals]
+    subject, body = format_signal_email(changes, signals)
+    return subject.replace("Price Monitor |", "Price Monitor | Test |", 1), body
+
+
+def send_test_email(signals: dict[str, dict[str, Any]]) -> str:
+    """Email the current advice now, whatever was sent before. Returns the subject."""
+    if not SIGNAL_EMAIL_TO:
+        raise RuntimeError("Set PRICE_MONITOR_SIGNAL_EMAIL_TO in .env to receive buy/wait emails.")
+    subject, body = build_test_email(signals)
+    send_email(SIGNAL_EMAIL_TO, subject, body)
+    return subject
 
 
 def signal_alerts_for(database: DatabaseBackend) -> SignalAlerts | None:
@@ -180,15 +247,13 @@ def main() -> int:
 
     database = create_database()
     signals = compute_signals(database)["signals"]
-    changes = [(product, None, signals[product]) for product in PRODUCTS if product in signals]
-    subject, body = format_signal_email(changes, signals)
-    subject = subject.replace("Price Monitor |", "Price Monitor | Test |", 1)
+    subject, body = build_test_email(signals)
     if args.dry_run or not SIGNAL_EMAIL_TO:
         print(f"Subject: {subject}\n\n{body}")
         if not SIGNAL_EMAIL_TO:
             print("\nPRICE_MONITOR_SIGNAL_EMAIL_TO is not set, so nothing was sent.")
         return 0
-    send_email(SIGNAL_EMAIL_TO, subject, body)
+    send_test_email(signals)
     print(f"Sent \"{subject}\" to {', '.join(SIGNAL_EMAIL_TO)}.")
     return 0
 

@@ -9,6 +9,9 @@ let chartMode = 'indexed';
 let forecastCharts = {};
 let forecastData = null;
 let alertRules = [];
+let alertChannels = {};
+let latestPrices = [];
+let signalAlertStatus = null;
 let editingAlertId = null;
 let dashboardRequest = 0;
 const $ = (selector) => document.querySelector(selector);
@@ -201,7 +204,12 @@ const ALERT_STATUS_LABELS = { active: 'Active', recovered: 'Recovered', muted: '
 
 function resetAlertForm() {
   editingAlertId = null;
-  $('#alert-form').reset();
+  const form = $('#alert-form');
+  form.reset();
+  // Never start a new rule silenced, and use a channel that can deliver.
+  form.muted.checked = false;
+  form.threshold.value = '';
+  form.channel.value = defaultAlertChannel();
   $('#alert-form-title').textContent = 'Create a rule';
   $('#alert-save').innerHTML = `Create alert <span>→</span>`;
   $('#alert-cancel').hidden = true;
@@ -232,6 +240,7 @@ function updateAlertConditionFields() {
   form.instrument.value = choices.some(([id]) => id === previousInstrument) ? previousInstrument : choices[0][0];
   $('#alert-instrument-field').hidden = bitumen;
   if (!freshness) $('#alert-threshold-label').textContent = bitumen && form.basis.value === 'index' ? 'BLS index threshold (Dec. 1984 = 100)' : `Price threshold (${ALERT_UNITS[form.product.value]})`;
+  if (typeof updateAlertThresholdHint === 'function') updateAlertThresholdHint();
 }
 
 function renderAlertRules() {
@@ -247,10 +256,102 @@ function renderAlertRules() {
   globalThis.PriceMonitorAuth?.applyPermissions();
 }
 
-function renderAlertChannels(channels = {}) {
-  const configured = Object.entries(channels).filter(([key, value]) => key !== 'both' && value).map(([key]) => ALERT_CHANNEL_LABELS[key]);
-  $('#alert-channel-status').textContent = configured.length ? `Configured channels: ${configured.join(' · ')}.${!channels.email ? ' For email alerts, set PRICE_MONITOR_ALERT_EMAIL_TO and SMTP settings in .env.' : ''}` : 'No notification channel configured. To receive email alerts, set PRICE_MONITOR_ALERT_EMAIL_TO and SMTP settings in .env.';
-  $('#alert-channel-status').classList.toggle('error-note', !configured.length);
+function defaultAlertChannel() {
+  if (alertChannels.email || !alertChannels.webhook) return 'email';
+  return 'webhook';
+}
+
+// Latest known value of the instrument chosen in the form, to help pick a threshold.
+function currentInstrumentValue(instrument) {
+  const latest = latestPrices.find(row => row.instrument === instrument);
+  if (latest && Number.isFinite(Number(latest.price))) return Number(latest.price);
+  const rule = alertRules.find(item => item.instrument === instrument && item.direction !== 'stale' && item.last_value != null);
+  return rule ? Number(rule.last_value) : null;
+}
+
+function updateAlertThresholdHint() {
+  const form = $('#alert-form');
+  const hint = $('#alert-threshold-hint');
+  if (!form || !hint) return;
+  const freshness = form.direction.value === 'stale';
+  const value = freshness ? null : currentInstrumentValue(form.instrument.value);
+  hint.hidden = value == null;
+  if (value == null) { form.threshold.placeholder = freshness ? '60' : '90'; return; }
+  const digits = value < 10 ? 3 : 2;
+  form.threshold.placeholder = `now ${formatNumber(value, digits)}`;
+  hint.textContent = `Current value: ${formatNumber(value, digits)}. Pick a price you would act on, e.g. your budget ceiling (above) or a good buying price (below).`;
+}
+
+function renderAlertChannels(channels = {}, health = {}) {
+  alertChannels = channels;
+  const form = $('#alert-form');
+  // Only offer channels that are set up.
+  ['webhook', 'both'].forEach(value => {
+    const option = form.channel.querySelector(`option[value="${value}"]`);
+    const available = value === 'webhook' ? channels.webhook : channels.both;
+    option.hidden = !available;
+    option.disabled = !available || (value === 'webhook' && form.direction.value === 'stale');
+  });
+  if (form.channel.selectedOptions[0]?.disabled) form.channel.value = defaultAlertChannel();
+  const status = $('#alert-channel-status');
+  let text;
+  let failing = false;
+  if (!channels.email && !channels.webhook) {
+    text = 'No notification channel configured. To receive email alerts, set PRICE_MONITOR_ALERT_EMAIL_TO and the SMTP settings in .env.';
+    failing = true;
+  } else if (channels.email && health.status === 'failing') {
+    text = `Email: failing. ${health.problem || 'The last email could not be sent.'} Fix the SMTP settings in .env, then restart the app.`;
+    failing = true;
+  } else if (channels.email && health.status === 'ok') {
+    text = `Email: working, last sent ${formatDate(health.at, true)}.`;
+  } else if (channels.email) {
+    text = 'Email: configured. No email sent since the app started; use “Send test email” to check it.';
+  } else {
+    text = 'Email: not configured. Set PRICE_MONITOR_ALERT_EMAIL_TO and the SMTP settings in .env.';
+  }
+  if (channels.webhook) text += ' Webhook: configured.';
+  status.textContent = text;
+  status.classList.toggle('error-note', failing);
+}
+
+const SIGNAL_ADVICE = { request_quotes: 'BUY NOW', wait: 'WAIT', insufficient_information: 'Not enough data' };
+const SIGNAL_NAMES = { gasoil: 'Gasoil', brent: 'Brent', bitume: 'Bitumen' };
+
+function renderSignalAlert(status, advice) {
+  signalAlertStatus = status;
+  const card = $('#signal-alert-card');
+  const configured = Boolean(status?.configured);
+  const paused = Boolean(status?.paused);
+  const state = !configured ? 'normal' : paused ? 'muted' : 'normal';
+  card.className = `alert-rule signal-alert ${state}`;
+  $('#signal-alert-status').className = `alert-status ${state}`;
+  $('#signal-alert-status').textContent = !configured ? 'Not set up' : paused ? 'Paused' : 'Monitoring';
+  $('#signal-alert-summary').textContent = configured
+    ? `Emails ${status.recipients.join(', ')} when a product switches between BUY NOW and WAIT. Checked every ${status.interval_minutes} min.`
+    : 'Not set up. Add PRICE_MONITOR_SIGNAL_EMAIL_TO=your@address to .env and restart the app to get an email when the advice changes.';
+  $('#signal-alert-advice').innerHTML = advice ? Object.entries(advice).map(([product, item]) =>
+    `<li class="signal-advice-${escapeHtml(item.signal)}"><b>${escapeHtml(SIGNAL_NAMES[product] || product)}</b> ${escapeHtml(SIGNAL_ADVICE[item.signal] || item.signal)}</li>`).join('') : '';
+  $('#signal-alert-meta').textContent = configured ? (status.last_sent_at ? `Last email: ${formatDate(status.last_sent_at, true)}` : 'Last email: none yet') : '';
+  $('#signal-alert-test').hidden = !configured;
+  $('#signal-alert-toggle').hidden = !configured;
+  $('#signal-alert-toggle').textContent = paused ? 'Resume' : 'Pause';
+  globalThis.PriceMonitorAuth?.applyPermissions();
+}
+
+async function loadSignalAdvice() {
+  try {
+    const response = await fetch('/api/procurement-signal', { cache: 'no-store' });
+    if (!response.ok) return null;
+    return (await response.json()).signals || null;
+  } catch { return null; }
+}
+
+async function signalAlertAction(action) {
+  const response = await protectedFetch('/api/signal-alerts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }) });
+  const result = await response.json();
+  if (result.email_health) renderAlertChannels(alertChannels, result.email_health);
+  if (!response.ok) throw new Error(result.error || 'Could not update buy/wait emails.');
+  return result;
 }
 
 async function loadAlerts() {
@@ -260,8 +361,11 @@ async function loadAlerts() {
     const data = await response.json();
     alertRules = data.alerts || [];
     globalThis.PriceMonitorAttention?.update('alerts', alertRules);
-    renderAlertChannels(data.channels);
+    renderAlertChannels(data.channels, data.email_health);
     renderAlertRules();
+    updateAlertThresholdHint();
+    renderSignalAlert(data.signal_alerts, null);
+    loadSignalAdvice().then(advice => renderSignalAlert(data.signal_alerts, advice));
   } catch (error) {
     $('#alert-list').innerHTML = `<div class="empty error-note">${escapeHtml(error.message)}</div>`;
   }
@@ -673,6 +777,7 @@ async function loadDashboard() {
     if (request !== dashboardRequest) return;
     globalThis.PriceMonitorAttention?.update('dashboard', data);
     renderMetrics(data.metrics); renderChart(data.series); renderLatest(data.latest);
+    if (typeof updateAlertThresholdHint === 'function') { latestPrices = data.latest || []; updateAlertThresholdHint(); }
     renderSourceComparison(data.source_comparison);
     $('#quality-score').textContent = data.quality?.score ?? '—';
     $('#mode-label').textContent = data.demo_mode ? 'Demo active' : 'Production / API';
@@ -904,6 +1009,25 @@ $('#bitumen-history-prev').addEventListener('click', () => { if (bitumenHistoryP
 $('#bitumen-history-next').addEventListener('click', () => { if (bitumenHistoryPage < bitumenHistoryPages) loadBitumenHistory(bitumenHistoryPage + 1); });
 $('#compare-form').addEventListener('submit', event => { event.preventDefault(); compareHistory(); });
 $('#alert-new').addEventListener('click', resetAlertForm);
+$('#alert-form').instrument.addEventListener('change', updateAlertThresholdHint);
+$('#signal-alert-toggle').addEventListener('click', async () => {
+  const pausing = !signalAlertStatus?.paused;
+  try {
+    await signalAlertAction(pausing ? 'pause' : 'resume');
+    await loadAlerts();
+    showToast(pausing ? 'Buy/wait emails paused.' : 'Buy/wait emails resumed.');
+  } catch (error) { showToast(error.message, true); }
+});
+$('#signal-alert-test').addEventListener('click', async event => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  button.textContent = 'Sending…';
+  try {
+    await signalAlertAction('test');
+    showToast(`Test email sent to ${signalAlertStatus?.recipients?.join(', ') || 'you'}.`);
+  } catch (error) { showToast(error.message, true); }
+  finally { button.disabled = false; button.textContent = 'Send test email'; }
+});
 $('#alert-cancel').addEventListener('click', resetAlertForm);
 $('#alert-form').direction.addEventListener('change', updateAlertConditionFields);
 $('#alert-form').product.addEventListener('change', updateAlertConditionFields);

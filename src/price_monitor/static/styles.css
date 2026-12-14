@@ -214,6 +214,12 @@ input[type=checkbox] { display: inline-block; width: 15px; height: 15px; min-hei
 .alert-status { color: var(--muted); font-size: 10px; }
 .alert-status.active, .danger-btn { color: var(--red); }
 .alert-status.recovered { color: var(--aqua); }
+.signal-alert { margin-top: 18px; border-color: rgba(255,255,255,.18); }
+.signal-alert-advice { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 6px; padding: 0; list-style: none; }
+.signal-alert-advice li { padding: 4px 9px; border: 1px solid var(--line); border-radius: 999px; font-size: 11px; color: var(--muted); }
+.signal-alert-advice li b { color: var(--ink); margin-right: 4px; font-weight: 600; }
+.signal-alert-advice .signal-advice-request_quotes { border-color: var(--red); color: var(--red); }
+.signal-alert-advice .signal-advice-wait { border-color: var(--aqua); color: var(--aqua); }
 .buying-filters { display: flex; gap: 12px; }
 .buying-filters label { min-width: 140px; margin: 0; }
 .market-context { display: grid; grid-template-columns: 1fr 1.6fr; gap: 14px; margin-top: 24px; }

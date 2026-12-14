@@ -3,13 +3,10 @@
 from __future__ import annotations
 
 import json
-import smtplib
-import ssl
 import threading
 from functools import wraps
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
-from email.message import EmailMessage
 from math import isfinite
 from typing import Any, Callable, Protocol
 from urllib.request import Request, urlopen
@@ -29,6 +26,7 @@ from ..config import (
 )
 from ..database import DatabaseBackend, PRODUCTS
 from ..bitumen import INDEX_LABEL, INDEX_UNIT
+from .mailer import send_smtp
 from ..observability import logger, metrics
 from ..instruments import INSTRUMENTS, DEFAULT_INSTRUMENTS, canonical_latest, row_instrument, price_alert_key
 from ..market_calendar import LIVE_SOURCE_CODES, live_monitoring_anchor
@@ -162,17 +160,11 @@ class NotificationDispatcher:
 
         if channel in {"email", "both"} and self.email_ready:
             try:
-                message = EmailMessage()
-                message["Subject"] = f"Price Monitor - {len(events)} alerte(s)"
-                message["From"] = self.smtp_from
-                message["To"] = ", ".join(self.email_to)
-                message.set_content(text)
-                with smtplib.SMTP(self.smtp_host, self.smtp_port, timeout=ALERT_WEBHOOK_TIMEOUT_SECONDS) as server:
-                    if self.smtp_use_tls:
-                        server.starttls(context=ssl.create_default_context())
-                    if self.smtp_user:
-                        server.login(self.smtp_user, self.smtp_password)
-                    server.send_message(message)
+                send_smtp(
+                    host=self.smtp_host, port=self.smtp_port, user=self.smtp_user, password=self.smtp_password,
+                    sender=self.smtp_from, use_tls=self.smtp_use_tls, recipients=self.email_to,
+                    subject=f"Price Monitor - {len(events)} alerte(s)", body=text,
+                )
                 delivered = True
                 metrics.increment("price_monitor_alert_notifications_total", labels={"channel": "email", "status": "success"})
             except Exception as exc:

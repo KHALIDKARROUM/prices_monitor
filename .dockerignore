@@ -44,3 +44,4 @@ dist
 .chart-data-*
 test-results
 .pytest_cache
+.venv-*

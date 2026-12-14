@@ -52,3 +52,4 @@ dist/
 reports/data_science/models/
 reports/data_workflow/models/
 notebooks/.ipynb_checkpoints/
+.venv-*/

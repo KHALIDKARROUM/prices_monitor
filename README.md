@@ -18,15 +18,19 @@ Le projet fonctionne en local avec **Python 3.11+ et SQLite**, sans serveur de b
 
 ## Installation et démarrage
 
-Depuis la racine du projet, lancez une seule commande :
+Clonez le dépôt, puis lancez une seule commande depuis sa racine :
 
-```powershell
-python run.py
+```bash
+git clone https://github.com/KHALIDKARROUM/prices_monitor.git
+cd prices_monitor
+bash run.sh
 ```
 
-Le lanceur crée `.venv` et installe les dépendances de l’application si nécessaire, puis démarre le serveur. Sur Linux ou macOS, utilisez `python3 run.py`. Il suffit de relancer la même commande les fois suivantes.
+`bash run.sh` fonctionne sous Linux, macOS, WSL et Git Bash sous Windows (dans PowerShell, `bash` ouvre WSL). Le lanceur cherche un Python 3.11+ capable de créer un environnement virtuel. S’il n’en trouve pas, il installe [uv](https://docs.astral.sh/uv/) dans votre dossier utilisateur et télécharge un Python réservé au projet : pas de droits administrateur, rien n’est installé pour tout le système. Il faut seulement une connexion internet au premier lancement, et `curl` ou `wget` sous Linux et macOS.
 
-Ouvrez ensuite [http://127.0.0.1:8080](http://127.0.0.1:8080). Si le port 8080 est déjà occupé par un autre programme, le lanceur prend le premier port libre (8081, 8082…) et affiche l’adresse à ouvrir ; un port fixé par `PRICE_MONITOR_PORT` est respecté tel quel. Pour vérifier l’installation sans démarrer le serveur, exécutez `python run.py --check`.
+Il crée ensuite l’environnement `.venv` (ou `.venv-linux` lorsque `.venv` appartient déjà à Windows, par exemple sous WSL), installe les dépendances et démarre le serveur. Relancez la même commande les fois suivantes. Si Python 3.11+ est déjà installé, `python run.py` (ou `python3 run.py`) fait la même chose.
+
+Ouvrez ensuite [http://127.0.0.1:8080](http://127.0.0.1:8080). Si le port 8080 est déjà occupé par un autre programme, le lanceur prend le premier port libre (8081, 8082…) et affiche l’adresse à ouvrir ; un port fixé par `PRICE_MONITOR_PORT` est respecté tel quel. Pour vérifier l’installation sans démarrer le serveur, exécutez `bash run.sh --check`.
 
 ### Premier lancement
 

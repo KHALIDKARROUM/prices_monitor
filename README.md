@@ -26,7 +26,7 @@ python run.py
 
 Le lanceur crée `.venv` et installe les dépendances de l’application si nécessaire, puis démarre le serveur. Sur Linux ou macOS, utilisez `python3 run.py`. Il suffit de relancer la même commande les fois suivantes.
 
-Ouvrez ensuite [http://127.0.0.1:8080](http://127.0.0.1:8080). Pour vérifier l’installation sans démarrer le serveur, exécutez `python run.py --check`.
+Ouvrez ensuite [http://127.0.0.1:8080](http://127.0.0.1:8080). Si le port 8080 est déjà occupé par un autre programme, le lanceur prend le premier port libre (8081, 8082…) et affiche l’adresse à ouvrir ; un port fixé par `PRICE_MONITOR_PORT` est respecté tel quel. Pour vérifier l’installation sans démarrer le serveur, exécutez `python run.py --check`.
 
 ### Premier lancement
 

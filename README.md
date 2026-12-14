@@ -12,7 +12,7 @@ Le projet fonctionne en local avec **Python 3.11+ et SQLite**, sans serveur de b
 - Prévisions du Brent et du gasoil, projections mensuelles de l’indice bitume et suivi des performances.
 - Devis versionnés, pièces justificatives, estimation du coût rendu et suivi des budgets.
 - Correction et suppression des prix du bitume saisis à la main (depuis l’historique) et des budgets, avec trace dans le journal d’audit (qui, quoi, quand ; les anciennes valeurs n’y sont pas copiées).
-- Alertes de prix et de fraîcheur, notifications par email ou webhook, bilan périodique optionnel.
+- Alertes de prix et de fraîcheur, notifications par email ou webhook, bilan périodique optionnel. Email « acheter / attendre » quand le conseil d’un produit change.
 - Exports CSV/Excel, API HTTP et comptes individuels avec rôles lecteur, éditeur et administrateur.
 - Workflow d’analyse reproductible avec notebook, rapports et séparation chronologique des données.
 
@@ -57,6 +57,8 @@ Le fichier [`.env.example`](.env.example) contient les options documentées, ave
 | `PRICE_MONITOR_ALERT_EMAIL_TO` | Destinataires des alertes |
 | `PRICE_MONITOR_DIGEST_EMAIL_TO` | Destinataires du bilan des collectes ; vide pour le désactiver |
 | `PRICE_MONITOR_DIGEST_INTERVAL_HOURS` | `5` heures pendant l’exécution du serveur |
+| `PRICE_MONITOR_SIGNAL_EMAIL_TO` | Destinataires de l’email « acheter / attendre », envoyé quand le conseil d’un produit change ; vide pour le désactiver |
+| `PRICE_MONITOR_SIGNAL_CHECK_MINUTES` | `30` minutes entre deux vérifications du conseil |
 
 **Confidentialité :** conservez les identifiants, clés API, mots de passe SMTP et webhooks dans votre `.env` local ou dans les secrets de votre environnement de déploiement. `.gitignore` et `.dockerignore` excluent les fichiers d’environnement, clés privées et données d’exécution usuelles. Seul le modèle `.env.example`, sans secrets, doit être versionné. Ne publiez pas les bases, sauvegardes, exports ni justificatifs fournisseurs ; vérifiez toujours les fichiers sélectionnés avant un commit.
 

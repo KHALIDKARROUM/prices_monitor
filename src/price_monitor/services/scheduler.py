@@ -16,6 +16,7 @@ from .provider_requests import RequestGuard, guarded_requests
 from .comparison import SOURCE_CODE_BY_LABEL, compare_api_prices
 from .connectivity import website_status
 from .digest import CollectionDigest
+from .signal_alerts import SignalAlerts, signal_alerts_for
 
 
 def _observation_source_health(observations: list[dict]) -> list[dict]:
@@ -214,6 +215,7 @@ class CollectionScheduler:
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._digest: CollectionDigest | None = None
+        self._signal_alerts: SignalAlerts | None = None
         self._workers: list[threading.Thread] = []
 
     def start(self) -> None:
@@ -223,6 +225,7 @@ class CollectionScheduler:
         # Capture the current log cursor before the startup collection so it
         # appears in the first five-hour report.
         self._digest = CollectionDigest(self.database) if DIGEST_EMAIL_TO else None
+        self._signal_alerts = signal_alerts_for(self.database)
         # All due initial collections run in the background. Saved data is
         # available immediately, and a slow provider cannot stall its peers.
         self._workers = [threading.Thread(target=self._run_provider, args=(provider,),
@@ -262,6 +265,8 @@ class CollectionScheduler:
                 next_live_check = time.monotonic() + _next_live_check_delay(self.database)
             if self._digest is not None:
                 self._digest.maybe_send()
+            if self._signal_alerts is not None:
+                self._signal_alerts.maybe_check()
 
 
 def evaluate_source_alerts(database: DatabaseBackend) -> None:

@@ -73,15 +73,19 @@ def format_collection_digest(rows: list[dict], started_at: datetime, finished_at
     return subject, "\n".join(lines)
 
 
-def send_digest_email(subject: str, body: str) -> None:
-    """Send through the SMTP account already configured for alerts."""
+def smtp_ready() -> bool:
     sender = ALERT_SMTP_FROM or ALERT_SMTP_USER
-    if not (DIGEST_EMAIL_TO and ALERT_SMTP_HOST and sender and (not ALERT_SMTP_USER or ALERT_SMTP_PASSWORD)):
-        raise RuntimeError("Digest email or SMTP settings are incomplete")
+    return bool(ALERT_SMTP_HOST and sender and (not ALERT_SMTP_USER or ALERT_SMTP_PASSWORD))
+
+
+def send_email(recipients: tuple[str, ...] | list[str], subject: str, body: str) -> None:
+    """Send a plain-text email through the SMTP account configured for alerts."""
+    if not (recipients and smtp_ready()):
+        raise RuntimeError("Email recipient or SMTP settings are incomplete")
     message = EmailMessage()
     message["Subject"] = subject
-    message["From"] = sender
-    message["To"] = ", ".join(DIGEST_EMAIL_TO)
+    message["From"] = ALERT_SMTP_FROM or ALERT_SMTP_USER
+    message["To"] = ", ".join(recipients)
     message.set_content(body)
     with smtplib.SMTP(ALERT_SMTP_HOST, ALERT_SMTP_PORT, timeout=ALERT_WEBHOOK_TIMEOUT_SECONDS) as server:
         if ALERT_SMTP_USE_TLS:
@@ -89,6 +93,13 @@ def send_digest_email(subject: str, body: str) -> None:
         if ALERT_SMTP_USER:
             server.login(ALERT_SMTP_USER, ALERT_SMTP_PASSWORD)
         server.send_message(message)
+
+
+def send_digest_email(subject: str, body: str) -> None:
+    """Send through the SMTP account already configured for alerts."""
+    if not DIGEST_EMAIL_TO:
+        raise RuntimeError("Digest email or SMTP settings are incomplete")
+    send_email(DIGEST_EMAIL_TO, subject, body)
 
 
 class CollectionDigest:

@@ -204,3 +204,12 @@ DIGEST_EMAIL_TO = tuple(
     if address.strip()
 )
 DIGEST_INTERVAL_HOURS = _env_positive_int("PRICE_MONITOR_DIGEST_INTERVAL_HOURS", 5)
+
+# Buy/wait advice emails: sent when a product's quote-timing signal changes.
+SIGNAL_EMAIL_TO = tuple(
+    address.strip()
+    for address in os.getenv("PRICE_MONITOR_SIGNAL_EMAIL_TO", "").split(",")
+    if address.strip()
+)
+SIGNAL_CHECK_MINUTES = _env_positive_int("PRICE_MONITOR_SIGNAL_CHECK_MINUTES", 30)
+SIGNAL_STATE_PATH = Path(os.getenv("PRICE_MONITOR_SIGNAL_STATE", STORAGE_DIR / "signal_alert_state.json"))
